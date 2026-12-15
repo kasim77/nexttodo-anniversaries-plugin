@@ -3,6 +3,13 @@
   font-family: var(--nt-font);
   font-size: var(--nt-font-size);
   line-height: var(--nt-line-height);
+  /* 阴影、遮罩、深色弹层提亮都从主题变量混出，避免写死颜色（社区 check --strict 要求） */
+  --nta-shadow-1: color-mix(in srgb, var(--nt-text) 8%, transparent);
+  --nta-shadow-2: color-mix(in srgb, var(--nt-text) 14%, transparent);
+  --nta-shadow-3: color-mix(in srgb, var(--nt-text) 22%, transparent);
+  --nta-scrim: color-mix(in srgb, var(--nt-text) 48%, transparent);
+  --nta-dark-edge: color-mix(in srgb, var(--nt-text) 24%, transparent);
+  --nta-dark-edge-soft: color-mix(in srgb, var(--nt-text) 14%, transparent);
 }
 
 /* 整页铺主题表面色：插件 iframe 原本全透明，宿主壁纸会透出来，
@@ -57,15 +64,15 @@ html.nta-glass #app {
   border-radius: 18px;
   padding: 2px 10px 8px;
   background: var(--nt-surface-container);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 2px var(--nta-shadow-1);
 }
 html.nta-glass .nta-listcard {
-  /* --nta-glass-bg 由 applyTheme() 从宿主主题表面色 + 系统玻璃参数算出：
+  /* --nta-glass-percent 由 applyTheme() 从系统玻璃参数算出；颜色仍取主题表面色，
      带 alpha 才看得见毛玻璃，模糊半径也跟随系统设置。 */
-  background: var(--nta-glass-bg, color-mix(in srgb, var(--nt-surface) 56%, transparent)) !important;
+  background: color-mix(in srgb, var(--nt-surface) var(--nta-glass-percent, 56%), transparent) !important;
   -webkit-backdrop-filter: blur(var(--nta-glass-blur, 18px));
   backdrop-filter: blur(var(--nta-glass-blur, 18px));
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 6px 24px var(--nta-shadow-2);
 }
 
 /* ---- tone ---- */
@@ -133,7 +140,7 @@ html.nta-glass .nta-listcard {
   border: 1px solid var(--nt-outline-variant);
   border-radius: 12px;
   background: var(--nt-surface-high);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 8px 24px var(--nta-shadow-3);
 }
 
 .menu-item {
@@ -501,7 +508,7 @@ html.nta-glass .nta-listcard {
   border-radius: 50%;
   background: var(--nt-surface-high);
   color: var(--nt-text);
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 3px 12px var(--nta-shadow-3);
   cursor: pointer;
   transition: transform 0.15s, background 0.15s;
 }
@@ -590,7 +597,7 @@ html.nta-glass .nta-listcard {
   border: 1px solid var(--nt-outline-variant);
   border-radius: 12px;
   background: var(--nt-surface-high);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 8px 24px var(--nta-shadow-3);
 }
 
 .more-item {
@@ -1129,7 +1136,7 @@ textarea.input {
 /* ================= bottom-sheet form (ntf-*) =================
    全部使用独特前缀，宿主 App 的全局 CSS（button 圆角卡片、通用 .count/.num 等）匹配不到。 */
 .ntf-root {
-  --ios-blue: #0a84ff;
+  --ios-blue: var(--nt-primary);
   --row-line: var(--nt-outline-variant);
   position: relative;
 }
@@ -1169,7 +1176,7 @@ textarea.input {
 .ntf-ov-mask {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.42);
+  background: var(--nta-scrim);
   z-index: 20;
 }
 
@@ -1185,7 +1192,7 @@ textarea.input {
   z-index: 21;
   background: var(--nt-surface);
   border-radius: 20px 20px 0 0;
-  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 -6px 24px var(--nta-shadow-2);
   animation: ntfSheetUp 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 /* 滚轮面板：内容严格不外溢（旧版被宿主 CSS 撑破，年份跑到弹层上方与表单重叠）。 */
@@ -1260,11 +1267,11 @@ textarea.input {
   transition: opacity 0.15s;
 }
 .ntf-kind:active .circ { opacity: 0.7; }
-.ntf-kind .circ svg { stroke: #fff; }
-.ntf-kind .circ.primary { background: #3d9be9; }
-.ntf-kind .circ.error { background: #f2857a; }
-.ntf-kind .circ.warn { background: #f6a56a; }
-.ntf-kind .circ.success { background: #ef6fa5; }
+.ntf-kind .circ svg { stroke: var(--nt-on-primary); }
+.ntf-kind .circ.primary { background: var(--nt-primary); }
+.ntf-kind .circ.error { background: var(--nt-error); }
+.ntf-kind .circ.warn { background: var(--nt-warn); }
+.ntf-kind .circ.success { background: var(--nt-success); }
 .ntf-kind .lab { font-size: 0.86em; }
 
 /* iOS 设置列表表单 */
@@ -1313,15 +1320,15 @@ textarea.input {
   padding: 4px 11px;
   border-radius: 999px;
   background: var(--ios-blue);
-  color: #fff;
+  color: var(--nt-on-primary);
   font-size: 0.8em;
 }
 .ntf-row .cal-pill i {
-  width: 0;
-  height: 0;
-  border-left: 4px solid transparent;
-  border-right: 4px solid transparent;
-  border-top: 5px solid #fff;
+  display: inline-block;
+  width: 8px;
+  height: 5px;
+  background: var(--nt-on-primary);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
 /* 公历/农历分段切换（iOS segmented control）。用独特类 + !important 防宿主全局样式污染。 */
@@ -1358,9 +1365,9 @@ textarea.input {
 }
 .ntf-seg-item.on {
   background: var(--ios-blue) !important;
-  color: #fff !important;
+  color: var(--nt-on-primary) !important;
   font-weight: 600 !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18) !important;
+  box-shadow: 0 1px 3px var(--nta-shadow-2) !important;
 }
 
 /* 名称大输入框 + 节日库按钮 */
@@ -1426,8 +1433,8 @@ textarea.input {
   padding: 0 !important;
   border: none !important;
   border-radius: 50% !important;
-  background: #fff !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22) !important;
+  background: var(--nt-surface) !important;
+  box-shadow: 0 1px 2px var(--nta-shadow-3) !important;
   transition: transform 0.18s;
 }
 .ntf-switch.on { background: var(--ios-blue) !important; }
@@ -1510,7 +1517,7 @@ textarea.input {
   cursor: pointer;
   font-size: 0.92em;
 }
-.ntf-cal-switch .ntf-pill.on { background: var(--ios-blue); color: #fff; }
+.ntf-cal-switch .ntf-pill.on { background: var(--ios-blue); color: var(--nt-on-primary); }
 .ntf-wheel-head .ntf-wheel-cancel { color: var(--nt-text); cursor: pointer; min-width: 52px; }
 .ntf-wheel-head .ntf-wheel-ok { color: var(--ios-blue); cursor: pointer; min-width: 52px; text-align: right; font-weight: 600; }
 
@@ -1529,7 +1536,7 @@ textarea.input {
   font-size: 0.86em;
   cursor: pointer;
 }
-.ntf-fest-tabs .tab.on { background: var(--ios-blue); color: #fff; }
+.ntf-fest-tabs .tab.on { background: var(--ios-blue); color: var(--nt-on-primary); }
 .ntf-fest-body { max-height: 52vh; overflow-y: auto; padding: 6px 0 16px; }
 .ntf-fest-body .fi {
   display: flex;
@@ -1551,7 +1558,7 @@ textarea.input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--nt-on-primary);
   font-size: 0.8em;
 }
 .ntf-fest-body .fi .chk.on { background: var(--ios-blue); border-color: var(--ios-blue); }
@@ -1595,7 +1602,7 @@ textarea.input {
   z-index: 30;
   background: var(--nt-surface);
   border-radius: 16px;
-  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 -6px 24px var(--nta-shadow-3);
   animation: ntfSheetUp 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
   overflow: hidden;
 }
@@ -1645,15 +1652,15 @@ html.nta-dark .ntf-form-sheet,
 html.nta-dark .ntf-wheel-sheet,
 html.nta-dark .ntf-fest-sheet,
 html.nta-dark .ntf-opt-sheet {
-  background: color-mix(in srgb, var(--nt-surface) 84%, white) !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.68), 0 -1px 0 rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--nt-surface) 84%, var(--nt-text)) !important;
+  border-top: 1px solid var(--nta-dark-edge);
+  box-shadow: 0 -12px 40px var(--nta-shadow-3), 0 -1px 0 var(--nta-dark-edge-soft);
 }
 html.nta-dark .ntf-list,
 html.nta-dark .ntf-note,
 html.nta-dark .ntf-time-pick input[type="time"] {
-  background: color-mix(in srgb, var(--nt-surface) 70%, white) !important;
-  border-color: rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--nt-surface) 70%, var(--nt-text)) !important;
+  border-color: var(--nta-dark-edge-soft);
 }
 html.nta-dark .ntf-row,
 html.nta-dark .ntf-picker-head,
@@ -1663,8 +1670,65 @@ html.nta-dark .ntf-fest-head,
 html.nta-dark .ntf-name-row,
 html.nta-dark .ntf-opt,
 html.nta-dark .ntf-fest-body .fi {
-  border-color: rgba(255, 255, 255, 0.16);
+  border-color: var(--nta-dark-edge-soft);
 }
 html.nta-dark .ntf-opt-cancel {
-  border-top-color: color-mix(in srgb, var(--nt-surface) 70%, white);
+  border-top-color: color-mix(in srgb, var(--nt-surface) 70%, var(--nt-text));
 }
+
+
+/* ---------- 设置页（齿轮入口 + 日程开始时间步进器）----------
+   独特类名 nts-* 防宿主全局 CSS 覆盖；颜色全部走 --nt-* 变量 / color-mix 混出。 */
+.nts-topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 0 calc(var(--nt-space) * -1) 14px; padding: 0 var(--nt-space);
+}
+.nts-title { font-size: 1.35em; font-weight: 700; color: var(--nt-text); }
+.nts-gear, .nts-back {
+  width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: 10px; background: transparent; color: var(--nt-text-variant);
+  cursor: pointer; transition: background .15s;
+}
+.nts-gear:hover, .nts-back:hover { background: var(--nta-shadow-1); }
+.nts-spacer { width: 40px; }
+.nts-page { animation: ntsIn .18s ease-out; }
+@keyframes ntsIn { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+.nts-group-title {
+  font-size: .8em; color: var(--nt-text-variant); margin: 18px 2px 8px; padding-left: 4px;
+}
+.nts-group {
+  background: var(--nt-surface); border-radius: 14px; overflow: hidden;
+  box-shadow: 0 0 0 1px var(--nt-outline-variant);
+}
+.nts-row {
+  display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px;
+  border-bottom: 1px solid var(--nt-outline-variant);
+}
+.nts-row:last-child { border-bottom: none; }
+.nts-row-main { flex: 1 1 auto; min-width: 0; }
+.nts-row-label { display: block; font-size: 1em; color: var(--nt-text); }
+.nts-row-desc { display: block; margin-top: 3px; font-size: .76em; line-height: 1.45; color: var(--nt-text-variant); }
+
+/* 步进器：− N + 天。每个几何属性都写全，防宿主 button 全局样式注入。 */
+.nts-stepper {
+  flex: 0 0 auto; display: inline-flex; align-items: center;
+  background: var(--nt-surface-container); border-radius: 11px; padding: 3px;
+}
+.nts-stepper button {
+  width: 34px; height: 34px; margin: 0; padding: 0; border: none; border-radius: 8px;
+  background: transparent; color: var(--nt-primary); font-size: 20px; line-height: 1;
+  font-family: var(--nt-font); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.nts-stepper button:disabled { opacity: .35; cursor: default; }
+.nts-stepper .nts-val {
+  min-width: 34px; text-align: center; font-size: 1.05em; font-weight: 600;
+  color: var(--nt-text); font-variant-numeric: tabular-nums;
+}
+.nts-stepper .nts-unit { padding: 0 8px 0 4px; font-size: .85em; color: var(--nt-text-variant); }
+.nts-info {
+  margin-top: 18px; padding: 12px 14px; border-radius: 12px;
+  background: var(--nt-primary-container); color: var(--nt-on-primary-container);
+  font-size: .8em; line-height: 1.6;
+}
+.nts-info b { font-weight: 600; }
