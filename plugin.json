@@ -1,0 +1,22 @@
+{
+  "name": { "zh": "纪念日", "en": "Anniversaries" },
+  "description": {
+    "zh": "集中管理生日、纪念日、倒计时、节日和生命日。支持农历与公历、正计时与倒计时切换、年龄生肖星座，并让每个日子在 NextTodo 日历上如期出现。",
+    "en": "Keep birthdays, anniversaries, countdowns, festivals and life days in one place. Solar or lunar calendar, counting up or down, with age, zodiac and constellation, and each day shown on the NextTodo calendar."
+  },
+  "author": { "name": "zzf_allen" },
+  "version": "2.9.1",
+  "api": "1.0",
+  "categories": ["reminder", "view"],
+  "icon": "icon.svg",
+  "screens": ["phone", "computer"],
+  "permissions": ["read", "write"],
+  "pages": [
+    {
+      "id": "days",
+      "title": { "zh": "纪念日", "en": "Anniversaries" },
+      "icon": "icon.svg",
+      "file": "index.html"
+    }
+  ]
+}
