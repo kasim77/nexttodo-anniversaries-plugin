@@ -5,7 +5,7 @@
     "en": "Keep birthdays, anniversaries, countdowns, festivals and life days in one place. Solar or lunar calendar, counting up or down, with age, zodiac and constellation, and each day shown on the NextTodo calendar."
   },
   "author": { "name": "zzf_allen" },
-  "version": "2.9.1",
+  "version": "2.10.0",
   "api": "1.0",
   "categories": ["reminder", "view"],
   "icon": "icon.svg",
