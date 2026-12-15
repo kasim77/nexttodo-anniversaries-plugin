@@ -6,7 +6,7 @@
     "dev": "nexttodo-plugin dev",
     "build": "tsc && nexttodo-plugin build",
     "check": "nexttodo-plugin check",
-    "test": "node --import ./test-register.mjs test.mjs",
+    "test": "node --import ./test-register.mjs test.mjs && node --import ./test-register.mjs test-folder.mjs",
     "preview": "node preview.mjs"
   },
   "devDependencies": {
