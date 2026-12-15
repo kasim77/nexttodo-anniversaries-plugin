@@ -1,6 +1,6 @@
 import "./style.css";
 import type { Rec } from "./model";
-import { loadRecords, nextDate, removeTask, saveRecords, syncTask } from "./model";
+import { loadRecords, migrateRootTasks, nextDate, removeTask, saveRecords, syncTask } from "./model";
 import {
   constellationOf,
   daysBetween,
@@ -67,17 +67,19 @@ function applyTheme(): void {
   const computed = getComputedStyle(probe).backgroundColor;
   probe.remove();
   const parts = computed.match(/[\d.]+/g);
-  const channels = parts && parts.length >= 3 ? parts.slice(0, 3).join(", ") : "255, 255, 255";
   const surfaceAlpha = parts && parts.length >= 4 ? Number(parts[3]) : 1;
 
-  let opacity = readVar(["glass-opacity", "glass-alpha", "card-opacity", "glass-card"], "opacity");
-  if (!Number.isFinite(opacity)) {
-    opacity = surfaceAlpha < 1 ? surfaceAlpha : 0.56;
-  }
+  const explicit = readVar(["glass-opacity", "glass-alpha", "card-opacity", "glass-card"], "opacity");
   const blur = readVar(["glass-blur", "blur-radius", "backdrop-blur"], "blur");
-  const finalOpacity = Math.min(0.92, Math.max(0.35, opacity));
+  // color-mix 的最终 alpha = 百分比 × 表面色自带 alpha：
+  // 表面色已带系统透明度时用 100%（原样保留）；显式玻璃参数则直接用它的值。
+  const percent = Number.isFinite(explicit)
+    ? Math.min(0.92, Math.max(0.35, explicit))
+    : surfaceAlpha < 1 ? 1 : 0.56;
 
-  root.style.setProperty("--nta-glass-bg", `rgba(${channels}, ${finalOpacity})`);
+  // 只写百分比，让 CSS 用 color-mix 混主题表面色：颜色始终来自 --nt- 变量，
+  // 既跟系统透明度走，也不写死色值（社区 check --strict 会查固定颜色）。
+  root.style.setProperty("--nta-glass-percent", `${Math.round(percent * 100)}%`);
   root.style.setProperty("--nta-glass-blur", `${Number.isFinite(blur) ? Math.min(32, blur) : 18}px`);
 }
 
@@ -1572,6 +1574,8 @@ async function main(): Promise<void> {
   nt.on("context", applyTheme);
   records = await loadRecords();
   render();
+  // 老用户的日程原本建在根目录，启动后归拢到「纪念日」文件夹（幂等，已就位的不动）。
+  void migrateRootTasks(records);
 }
 
 void main();
