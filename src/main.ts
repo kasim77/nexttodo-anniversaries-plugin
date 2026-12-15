@@ -1,6 +1,15 @@
 import "./style.css";
-import type { Rec } from "./model";
-import { loadRecords, migrateRootTasks, nextDate, removeTask, saveRecords, syncTask } from "./model";
+import type { Rec, Settings } from "./model";
+import {
+  loadRecords,
+  loadSettings,
+  migrateRootTasks,
+  nextDate,
+  removeTask,
+  saveRecords,
+  saveSettings,
+  syncTask,
+} from "./model";
 import {
   constellationOf,
   daysBetween,
@@ -150,7 +159,10 @@ function pad2(n: number): string {
 
 let records: Rec[] = [];
 let filter: Rec["kind"] | null = null;
-let view: "list" | "detail" | "form" = "list";
+let view: "list" | "detail" | "form" | "settings" = "list";
+/** 全局设置：日程提前几天开始；设置页里改动的是草稿，返回时统一保存并批量重建日程。 */
+let settings: Settings = { startDays: 0 };
+let settingsDraft = 0;
 let currentId: string | null = null;
 let countingUp = false;
 let justFlipped = false;
@@ -437,6 +449,10 @@ function renderList(): void {
   // 筛选 + 列表整体装进一个圆角矩形卡片：玻璃主题时只有这张卡片是毛玻璃，
   // 页面其他区域透出壁纸，形状与 NextTodo 原生分组列表一致。
   app.innerHTML = `<div class="page">
+  <header class="nts-topbar">
+    <span class="nts-title">${t("纪念日", "Anniversaries")}</span>
+    <button class="nts-gear" data-act="settings-open" aria-label="${t("设置", "Settings")}"><nt-icon name="settings" size="22" style="width:22px;height:22px;display:inline-flex;flex:0 0 auto"></nt-icon></button>
+  </header>
   <section class="nta-listcard">
     <div class="filterbar">
       <button class="filter-trigger" data-act="filter-toggle" aria-expanded="${filterOpen}"><span>${currentLabel}</span>${icon("chevron", 18)}</button>
@@ -446,6 +462,69 @@ function renderList(): void {
   </section>
   <button class="fab" data-act="new" aria-label="${t("添加纪念日", "Add a day")}">${icon("plus", 28)}</button>
 </div>`;
+}
+
+/* ---------- settings ---------- */
+
+function startDaysLabel(days: number): string {
+  return days === 0
+    ? t("不设置开始时间（日程当天开始）", "No start (task begins on the day)")
+    : t(`提前 ${days} 天开始日程`, `Start ${days} day${days === 1 ? "" : "s"} early`);
+}
+
+function renderSettings(): void {
+  const days = settingsDraft;
+  app.innerHTML = `<div class="page nts-page">
+  <header class="nts-topbar">
+    <button class="nts-back" data-act="settings-back" aria-label="${t("返回", "Back")}">${icon("back", 24)}</button>
+    <span class="nts-title">${t("设置", "Settings")}</span>
+    <span class="nts-spacer"></span>
+  </header>
+  <div class="nts-group-title">${t("日程", "Tasks")}</div>
+  <section class="nts-group">
+    <div class="nts-row">
+      <div class="nts-row-main">
+        <span class="nts-row-label">${t("日程开始时间", "Task start")}</span>
+        <span class="nts-row-desc">${t("提前几天开始日程，0 是不设置开始时间", "Days before the day to start; 0 = no start")}</span>
+      </div>
+      <div class="nts-stepper">
+        <button data-act="start-minus" ${days <= 0 ? "disabled" : ""} aria-label="${t("减少", "Decrease")}">−</button>
+        <span class="nts-val">${days}</span>
+        <button data-act="start-plus" ${days >= 30 ? "disabled" : ""} aria-label="${t("增加", "Increase")}">+</button>
+        <span class="nts-unit">${t("天", "d")}</span>
+      </div>
+    </div>
+  </section>
+  <div class="nts-info">${t("当前：", "Now: ")}<b>${startDaysLabel(days)}</b></div>
+</div>`;
+}
+
+/**
+ * 保存设置并把新天数应用到全部日程：逐条重算 start（task.update），
+ * 由于 syncTask 用 nextDate 动态算 due，start 也自动跟着滚到下一个周期。
+ */
+async function applySettings(): Promise<void> {
+  settings = { startDays: settingsDraft };
+  try {
+    await saveSettings(settings);
+  } catch (error) {
+    console.error("[anniversaries] save settings failed:", error);
+  }
+  const from = today();
+  for (const rec of records) {
+    if (!rec.taskId && !rec.showInTodo) continue;
+    try {
+      const taskId = await syncTask(rec, from, settings.startDays);
+      if (taskId) rec.taskId = taskId;
+    } catch (error) {
+      console.error("[anniversaries] resync failed:", rec.id, error);
+    }
+  }
+  try {
+    await saveRecords(records);
+  } catch (error) {
+    console.error("[anniversaries] save records after settings failed:", error);
+  }
 }
 
 /* ---------- detail ---------- */
@@ -999,7 +1078,7 @@ function wheelIndexFromOffset(col: HTMLElement, offset: number): number {
 /* ---------- data actions ---------- */
 
 async function commit(rec: Rec): Promise<void> {
-  const taskId = await syncTask(rec, today());
+  const taskId = await syncTask(rec, today(), settings.startDays);
   const saved: Rec = { ...rec };
   if (taskId) saved.taskId = taskId;
   else delete saved.taskId;
@@ -1023,7 +1102,7 @@ function syncTodoImmediately(rec: Rec): void {
   const want = rec.showInTodo;
   void (async () => {
     try {
-      const taskId = await syncTask(rec, today());
+      const taskId = await syncTask(rec, today(), settings.startDays);
       // 期间又被切换过，丢弃过期结果。
       if (gen !== todoSyncGen || want !== rec.showInTodo) return;
       const idx = records.findIndex((r) => r.id === rec.id);
@@ -1139,6 +1218,7 @@ async function handleRemove(): Promise<void> {
 function render(): void {
   if (view === "list") renderList();
   else if (view === "detail") renderDetail();
+  else if (view === "settings") renderSettings();
   else renderForm();
 }
 
@@ -1168,6 +1248,32 @@ app.addEventListener("click", (event) => {
   if (act === "filter-toggle") {
     filterOpen = !filterOpen;
     renderList();
+    return;
+  }
+  // 设置：齿轮进入；返回时保存并把新天数应用到所有日程；步进器只改草稿做局部更新。
+  if (act === "settings-open") {
+    settingsDraft = settings.startDays;
+    filterOpen = false;
+    view = "settings";
+    render();
+    return;
+  }
+  if (act === "settings-back") {
+    const changed = settingsDraft !== settings.startDays;
+    view = "list";
+    render();
+    if (changed) {
+      void applySettings().then(() => {
+        void nt.ui.toast(t("已更新所有日程的开始时间", "Updated all task start dates"));
+      });
+    }
+    return;
+  }
+  if (act === "start-minus" || act === "start-plus") {
+    const next = Math.max(0, Math.min(30, settingsDraft + (act === "start-plus" ? 1 : -1)));
+    if (next === settingsDraft) return;
+    settingsDraft = next;
+    renderSettings();
     return;
   }
   if (act === "more") {
@@ -1573,6 +1679,8 @@ async function main(): Promise<void> {
   // 用户在系统设置里切换主题（含玻璃/普通）时即时更新，无需重建界面。
   nt.on("context", applyTheme);
   records = await loadRecords();
+  settings = await loadSettings();
+  settingsDraft = settings.startDays;
   render();
   // 老用户的日程原本建在根目录，启动后归拢到「纪念日」文件夹（幂等，已就位的不动）。
   void migrateRootTasks(records);
