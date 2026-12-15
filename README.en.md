@@ -1,8 +1,8 @@
-Keep birthdays, anniversaries, countdowns, festivals and your life days on one page, soonest first, with the days left in plain sight.
+Keep birthdays, anniversaries, countdowns and festivals on one page, soonest first, with the days left in plain sight.
 
-Solar or lunar — the lunar side skips leap months on its own. Birthdays come with age, zodiac and constellation; a life day counts years, months and days. Every entry also appears on NextTodo's calendar with a character in front of its title, so a glance tells them apart.
+Solar or lunar — the lunar side skips leap months on its own. Birthdays come with age, zodiac and constellation. Every entry also appears on NextTodo's calendar with a character in front of its title, so a glance tells them apart. All tasks are filed into one Anniversaries folder instead of cluttering the root.
 
-## Five kinds
+## Four kinds
 
 | Kind | For | What it adds |
 |---|---|---|
@@ -10,14 +10,31 @@ Solar or lunar — the lunar side skips leap months on its own. Birthdays come w
 | Anniversary | First date, wedding | Big number flips between left and since |
 | Birthday | Family and friends | Solar or lunar, age, zodiac, constellation |
 | Festival | Spring Festival, Mid-Autumn | Common ones filled in with one tap |
-| Life day | The day you were born | Years, months, days lived, and the total |
 
 ## Usage
 
-1. Download `plugin.zip` from this repository's Releases, then pick it in Settings → Plugins → Add plugin → Install from file (or use `dist/plugin.zip` after building locally).
+1. Download `plugin.zip` from this repository's [Releases](https://github.com/kasim77/nexttodo-anniversaries-plugin/releases), then pick it in Settings → Plugins → Add plugin → Install from file (or use `dist/plugin.zip` after building locally).
 2. The left bar (the "Plugins" tab on phones) gains an "Anniversaries" page.
 3. Tap "Add a day", name it, pick a kind and a date, and save.
 4. Tap an entry for its details: the big number, lunar date, weekday, age, zodiac, note.
+5. Tap the gear at the top right for settings, where you can set "start days early" (below).
+
+## Folder and start date
+
+### The Anniversaries folder
+
+On first run the plugin creates an "Anniversaries" folder (named 「纪念日」 in the Chinese UI) and files every new or updated task into it. Existing tasks made before the folder existed are migrated automatically and idempotently. The folder id is kept in the plugin's own storage and shared across devices, recognised in both languages so it is never created twice. If the folder API is unavailable, tasks fall back to the root with no loss of function.
+
+### Start each task N days early
+
+The gear at the top right opens the only global setting, "Start days early", a `− N +` stepper from 0 to 30 days:
+
+- **N > 0**: the task starts n days before the day and is due on the day. With 3 set, an anniversary shows up in the calendar and todos three days ahead.
+- **N = 0**: no start date; the task appears only on the day itself.
+- **Global**: one setting covers every entry. Changing it rebuilds all existing tasks at once, so there is no need to edit them one by one.
+- **Follows repeats**: the start is recomputed as "day − N" on every sync, so when an annual anniversary rolls into the next year its start moves along with it and never stays in the past.
+
+Note that the start date and a reminder are different things: the start decides when a task first appears in the calendar; the reminder decides on which day and at what time a notification fires.
 
 ## Lunar dates
 
@@ -29,7 +46,7 @@ Conversion follows the same tables as the dates the State Council publishes, not
 
 The calendar draws small dots by default. Turn on "Write tasks' titles in the cells" in the calendar's settings to see "🎂 Sister's birthday" in the cell itself.
 
-The character in front of the title carries the kind: ⏳ countdown, ⭐ anniversary, 🎂 birthday, 🎉 festival, 🌱 life day.
+The character in front of the title carries the kind: ⏳ countdown, ⭐ anniversary, 🎂 birthday, 🎉 festival.
 
 ## Reminders
 
@@ -37,18 +54,13 @@ Each entry can remind you a number of days before, at a time you choose. The rem
 
 The web app sends none; the desktop app does not send while it is closed, but catches up when reopened.
 
+## Appearance
+
+The filter bar and list sit in one rounded card. With the glass theme on, only that card is translucent — its opacity and blur follow the system theme while the rest of the page shows the wallpaper through. In dark mode the form and picker sheets have a lifted border and shadow so their edges are clear.
+
 ## Data
 
-Kept in the plugin's own storage, synced across devices, up to 1 MB. Each entry also owns a NextTodo task; deleting the task leaves the entry in place but takes it off the calendar.
-
-## What this cannot do
-
-The plugin runs in NextTodo's sandbox, so a few things from apps like 时光序 are out of reach:
-
-- No home-screen widget — NextTodo's widgets do not load plugins.
-- No WeChat, SMS or phone-call reminders, only system notifications.
-- No passcode lock.
-- A task's badge holds text and one of four colours, not a custom icon, so the icon is a character in the title.
+Kept in the plugin's own storage, synced across devices, up to 1 MB — including the folder id and the start-days setting. Each entry also owns a NextTodo task; deleting the task leaves the entry in place but takes it off the calendar.
 
 ## Development
 
@@ -59,5 +71,5 @@ npm install
 npm run dev     # reloads a few seconds after a change, with NextTodo's developer mode
 npm run build   # makes dist/plugin.zip
 npm run check -- --strict
-node test.mjs   # tests for the lunar and date arithmetic
+npm test        # lunar, date arithmetic, folder filing and start-date tests
 ```
