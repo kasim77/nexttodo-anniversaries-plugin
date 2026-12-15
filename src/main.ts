@@ -448,11 +448,9 @@ function renderList(): void {
 
   // 筛选 + 列表整体装进一个圆角矩形卡片：玻璃主题时只有这张卡片是毛玻璃，
   // 页面其他区域透出壁纸，形状与 NextTodo 原生分组列表一致。
+  // 标题由宿主渲染，设置齿轮也在标题右侧由宿主原生提供（plugin.json 的 settings 扩展点）。
+  // 这里不再自绘标题栏，避免与宿主标题重复。
   app.innerHTML = `<div class="page">
-  <header class="nts-topbar">
-    <span class="nts-title">${t("纪念日", "Anniversaries")}</span>
-    <button class="nts-gear" data-act="settings-open" aria-label="${t("设置", "Settings")}"><nt-icon name="settings" size="22" style="width:22px;height:22px;display:inline-flex;flex:0 0 auto"></nt-icon></button>
-  </header>
   <section class="nta-listcard">
     <div class="filterbar">
       <button class="filter-trigger" data-act="filter-toggle" aria-expanded="${filterOpen}"><span>${currentLabel}</span>${icon("chevron", 18)}</button>
@@ -474,12 +472,18 @@ function startDaysLabel(days: number): string {
 
 function renderSettings(): void {
   const days = settingsDraft;
-  app.innerHTML = `<div class="page nts-page">
-  <header class="nts-topbar">
+  // 在宿主的 settings 对话框里，标题与关闭按钮由宿主提供；
+  // 仅当被当作普通页面打开时才自绘返回栏（兼容旧路径）。
+  const standalone = nt.context.place !== "settings";
+  const topbar = standalone
+    ? `<header class="nts-topbar">
     <button class="nts-back" data-act="settings-back" aria-label="${t("返回", "Back")}">${icon("back", 24)}</button>
     <span class="nts-title">${t("设置", "Settings")}</span>
     <span class="nts-spacer"></span>
-  </header>
+  </header>`
+    : "";
+  app.innerHTML = `<div class="page nts-page">
+  ${topbar}
   <div class="nts-group-title">${t("日程", "Tasks")}</div>
   <section class="nts-group">
     <div class="nts-row">
@@ -1274,6 +1278,12 @@ app.addEventListener("click", (event) => {
     if (next === settingsDraft) return;
     settingsDraft = next;
     renderSettings();
+    // 宿主设置对话框里没有"返回"按钮来触发保存，调整为即时保存并应用到全部日程。
+    if (nt.context.place === "settings") {
+      void applySettings().then(() => {
+        void nt.ui.toast(t("已更新所有日程的开始时间", "Updated all task start dates"));
+      });
+    }
     return;
   }
   if (act === "more") {
@@ -1681,6 +1691,12 @@ async function main(): Promise<void> {
   records = await loadRecords();
   settings = await loadSettings();
   settingsDraft = settings.startDays;
+  // 宿主在标题旁的设置按钮里加载 settings.html：只显示设置内容，不加载列表。
+  if (nt.context.place === "settings") {
+    view = "settings";
+    renderSettings();
+    return;
+  }
   render();
   // 老用户的日程原本建在根目录，启动后归拢到「纪念日」文件夹（幂等，已就位的不动）。
   void migrateRootTasks(records);

@@ -1684,12 +1684,12 @@ html.nta-dark .ntf-opt-cancel {
   margin: 0 calc(var(--nt-space) * -1) 14px; padding: 0 var(--nt-space);
 }
 .nts-title { font-size: 1.35em; font-weight: 700; color: var(--nt-text); }
-.nts-gear, .nts-back {
+.nts-back {
   width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center;
   border: none; border-radius: 10px; background: transparent; color: var(--nt-text-variant);
   cursor: pointer; transition: background .15s;
 }
-.nts-gear:hover, .nts-back:hover { background: var(--nta-shadow-1); }
+.nts-back:hover { background: var(--nta-shadow-1); }
 .nts-spacer { width: 40px; }
 .nts-page { animation: ntsIn .18s ease-out; }
 @keyframes ntsIn { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
