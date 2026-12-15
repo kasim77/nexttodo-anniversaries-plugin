@@ -19,6 +19,16 @@ const seed = [
 ];
 
 const mock = `
+// 宿主会注入 <nt-icon>；预览环境用等价 stub 模拟，验证真机布局。
+const GEAR = '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>';
+if (!customElements.get('nt-icon')) {
+  customElements.define('nt-icon', class extends HTMLElement {
+    connectedCallback() {
+      const size = Number(this.getAttribute('size')) || 20;
+      this.innerHTML = '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + GEAR + '</svg>';
+    }
+  });
+}
 window.__records = ${JSON.stringify(seed)};
 window.__applied = [];
 window.__idseq = 0;
@@ -75,6 +85,21 @@ await page.waitForSelector(".nta-exp");
 await shot("row-expanded.png");
 await page.locator(".nta-row", { hasText: "结婚纪念日" }).click();
 
+// 右上角齿轮 → 设置页
+await page.locator('[data-act="settings-open"]').click();
+await page.waitForSelector(".nts-stepper");
+await page.waitForTimeout(350); // 等 ntsIn 滑入动画结束，否则捕到发淡的中间帧
+await shot("settings-default.png");
+// 步进器 +2，然后返回：应保存设置并批量重建所有日程的 start
+await page.locator('[data-act="start-plus"]').click();
+await page.locator('[data-act="start-plus"]').click();
+const valAfterPlus = await page.locator(".nts-val").textContent();
+await page.waitForTimeout(250); // 每次步进重建 DOM 也带 ntsIn 动画
+await shot("settings-plus3.png");
+await page.locator('[data-act="settings-back"]').click();
+await page.waitForTimeout(400);
+await shot("list-after-settings.png");
+
 // 新建流程：类型选择 → 表单
 await page.locator(".fab").click();
 await page.waitForSelector(".ntf-picker-sheet");
@@ -87,10 +112,13 @@ const info = await page.evaluate(() => ({
   rows: document.querySelectorAll(".nta-row").length,
   fab: document.querySelectorAll(".fab").length,
   filterMenuItems: document.querySelectorAll(".menu-item").length,
+  gear: document.querySelectorAll('[data-act="settings-open"]').length,
+  storedSettings: window.__store && window.__store.settings,
   applied: window.__applied,
 }));
-console.log("INFO", JSON.stringify({ rows: info.rows, fab: info.fab, filterMenuItems: info.filterMenuItems }));
-console.log("APPLIED_OPS", JSON.stringify(info.applied));
+console.log("INFO", JSON.stringify({ rows: info.rows, fab: info.fab, filterMenuItems: info.filterMenuItems, gear: info.gear, valAfterPlus, storedSettings: info.storedSettings }));
+const startOps = info.applied.filter((o) => o.op === "task.update" && "start" in o);
+console.log("START_OPS", JSON.stringify(startOps.slice(0, 8)));
 console.log("PAGE_ERRORS", JSON.stringify(pageErrors));
 
 await browser.close();
