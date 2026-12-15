@@ -41,6 +41,8 @@ export const KIND_EMOJI: Record<Kind, string> = {
 export const KINDS: Kind[] = ["countdown", "anniversary", "birthday", "festival"];
 
 const STORE = "records";
+/** 全局设置：日程提前几天开始。0 = 不设开始时间。 */
+const SETTINGS_STORE = "settings";
 /** 收纳所有日程的文件夹 id，存在插件自己的数据里，跨设备共用同一个文件夹。 */
 const FOLDER_STORE = "anniversariesFolderId";
 /** 文件夹的两个名字：中英文界面都认，切换语言后不会重复建一个。 */
@@ -137,6 +139,47 @@ export async function loadRecords(): Promise<Rec[]> {
 
 export async function saveRecords(items: Rec[]): Promise<void> {
   await nt.storage.set(STORE, prune(items) as unknown as NonNullable<Json>);
+}
+
+/* ---------- global settings ---------- */
+
+export interface Settings {
+  /** 日程提前几天开始；0 表示不设开始时间。 */
+  startDays: number;
+}
+
+export const DEFAULT_SETTINGS: Settings = { startDays: 0 };
+
+function asSettings(value: unknown): Settings {
+  const o = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const raw = asNumber(o.startDays, 0);
+  // 设置页步进器限制 0–30，读取时也夹紧，防止旧数据或手改 storage 带来异常值。
+  return { startDays: Math.max(0, Math.min(30, Math.round(raw))) };
+}
+
+export async function loadSettings(): Promise<Settings> {
+  try {
+    const value = await nt.storage.get(SETTINGS_STORE);
+    return value ? asSettings(value) : { ...DEFAULT_SETTINGS };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export async function saveSettings(settings: Settings): Promise<void> {
+  await nt.storage.set(SETTINGS_STORE, prune(asSettings(settings)) as unknown as NonNullable<Json>);
+}
+
+/**
+ * The start day for a task: the due day shifted back `startDays` days. Returns undefined when the
+ * feature is off (0) or the date cannot be parsed, so callers simply omit `start`.
+ */
+export function startDateOf(dueDay: string, startDays: number): string | undefined {
+  if (!startDays || startDays <= 0) return undefined;
+  const d = parseYmd(dueDay);
+  if (!d) return undefined;
+  d.setDate(d.getDate() - startDays);
+  return ymd(d);
 }
 
 function clampDay(year: number, month: number, day: number): string {
@@ -247,7 +290,7 @@ export async function ensureFolder(): Promise<string | undefined> {
 }
 
 /** Keeps the task behind a record in step with it: made, changed, or left alone. */
-export async function syncTask(rec: Rec, from: Date): Promise<string | undefined> {
+export async function syncTask(rec: Rec, from: Date, startDays = 0): Promise<string | undefined> {
   // 待办开关关闭：删掉可能已存在的日程，且不建新的。
   if (!rec.showInTodo) {
     await removeTask(rec);
@@ -259,6 +302,9 @@ export async function syncTask(rec: Rec, from: Date): Promise<string | undefined
 
   const title = taskTitle(rec);
   const description = rec.note.trim();
+  // start 跟着 due 一起算：due 每次同步都会滚到下一个未来日期，start 也就跟着走，
+  // 不会像写死日期那样留在过去。0 时不写 start（新建）；更新时用 null 清除旧的开始时间。
+  const start = startDateOf(due.date, startDays);
   // Every task this plugin writes lives in the anniversaries folder. If the folder API is
   // unavailable the id is undefined and the task simply goes to the root, as before.
   const folderId = await ensureFolder();
@@ -267,6 +313,8 @@ export async function syncTask(rec: Rec, from: Date): Promise<string | undefined
     // Also re-homes an old task that was created in the root before this folder existed.
     const op: PluginOp = { op: "task.update", id: rec.taskId, title, due, description };
     if (folderId) op.folder_id = folderId;
+    if (start) op.start = start;
+    else op.start = null;
     try {
       await nt.apply(prune([op]));
       return rec.taskId;
@@ -279,6 +327,7 @@ export async function syncTask(rec: Rec, from: Date): Promise<string | undefined
   try {
     const op: PluginOp = { op: "task.create", id, title, due, description };
     if (folderId) op.folder_id = folderId;
+    if (start) op.start = start;
     await nt.apply(prune([op]));
     return id;
   } catch {
