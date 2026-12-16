@@ -1,5 +1,5 @@
 import type { Due, Json, PluginOp } from "@nexttodo/plugin";
-import { nextLunar, pad2, parseYmd, ymd } from "./lunar";
+import { lunarAge, nextLunar, pad2, parseYmd, solarAge, ymd } from "./lunar";
 
 export type Kind = "countdown" | "anniversary" | "birthday" | "festival";
 export type CalendarKind = "solar" | "lunar";
@@ -146,15 +146,21 @@ export async function saveRecords(items: Rec[]): Promise<void> {
 export interface Settings {
   /** 日程提前几天开始；0 表示不设开始时间。 */
   startDays: number;
+  /** 是否在日程标题里显示生日年龄 / 纪念日周年数。 */
+  showCount: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { startDays: 0 };
+export const DEFAULT_SETTINGS: Settings = { startDays: 0, showCount: true };
 
 function asSettings(value: unknown): Settings {
   const o = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
   const raw = asNumber(o.startDays, 0);
   // 设置页步进器限制 0–30，读取时也夹紧，防止旧数据或手改 storage 带来异常值。
-  return { startDays: Math.max(0, Math.min(30, Math.round(raw))) };
+  return {
+    startDays: Math.max(0, Math.min(30, Math.round(raw))),
+    // 老数据没有这个字段：默认开启，保持升级前后都能看到年龄 / 周年。
+    showCount: o.showCount === undefined ? true : o.showCount === true,
+  };
 }
 
 export async function loadSettings(): Promise<Settings> {
@@ -238,8 +244,25 @@ export function buildDue(rec: Rec, from: Date): Due | null {
   return due;
 }
 
-export function taskTitle(rec: Rec): string {
-  return `${KIND_EMOJI[rec.kind]} ${rec.title}`;
+/**
+ * 日历任务标题：默认只有「图标 + 名称」。开启 showCount 时，生日追加「N 岁生日」、
+ * 纪念日追加「N 周年」，数字按该任务当次到期那天计算（不是今天）。忽略年份的生日不加。
+ */
+export function taskTitle(rec: Rec, on?: Date, showCount = true): string {
+  const base = `${KIND_EMOJI[rec.kind]} ${rec.title}`;
+  if (!showCount || !on || rec.ignoreYear) return base;
+  const zh = nt.context.language === "zh";
+  if (rec.kind === "birthday") {
+    const age = rec.calendar === "lunar" ? lunarAge(rec.date, on) : solarAge(rec.date, on);
+    if (age == null || age < 1) return base;
+    return zh ? `${base} ${age} 岁生日` : `${base} ${age}${age === 1 ? "st" : "th"} birthday`;
+  }
+  if (rec.kind === "anniversary") {
+    const years = rec.calendar === "lunar" ? lunarAge(rec.date, on) : solarAge(rec.date, on);
+    if (years == null || years < 1) return base;
+    return zh ? `${base} ${years} 周年` : `${base} ${years}th anniversary`;
+  }
+  return base;
 }
 
 /**
@@ -290,7 +313,7 @@ export async function ensureFolder(): Promise<string | undefined> {
 }
 
 /** Keeps the task behind a record in step with it: made, changed, or left alone. */
-export async function syncTask(rec: Rec, from: Date, startDays = 0): Promise<string | undefined> {
+export async function syncTask(rec: Rec, from: Date, startDays = 0, showCount = true): Promise<string | undefined> {
   // 待办开关关闭：删掉可能已存在的日程，且不建新的。
   if (!rec.showInTodo) {
     await removeTask(rec);
@@ -300,7 +323,9 @@ export async function syncTask(rec: Rec, from: Date, startDays = 0): Promise<str
   const due = buildDue(rec, from);
   if (!due) return rec.taskId;
 
-  const title = taskTitle(rec);
+  // 年龄 / 周年按这次到期的日期算，任务每次滚动到下个周期时标题也会跟着更新。
+  const dueDate = parseYmd(due.date) ?? from;
+  const title = taskTitle(rec, dueDate, showCount);
   const description = rec.note.trim();
   // start 跟着 due 一起算：due 每次同步都会滚到下一个未来日期，start 也就跟着走，
   // 不会像写死日期那样留在过去。0 时不写 start（新建）；更新时用 null 清除旧的开始时间。

@@ -7,9 +7,15 @@
   --nta-shadow-1: color-mix(in srgb, var(--nt-text) 8%, transparent);
   --nta-shadow-2: color-mix(in srgb, var(--nt-text) 14%, transparent);
   --nta-shadow-3: color-mix(in srgb, var(--nt-text) 22%, transparent);
-  --nta-scrim: color-mix(in srgb, var(--nt-text) 48%, transparent);
+  /* 底部弹层遮罩：只需轻微压暗以提示层级，太重会让背景列表"变了样"。 */
+  --nta-scrim: color-mix(in srgb, var(--nt-text) 14%, transparent);
   --nta-dark-edge: color-mix(in srgb, var(--nt-text) 24%, transparent);
   --nta-dark-edge-soft: color-mix(in srgb, var(--nt-text) 14%, transparent);
+  /* 控件（开关/分段/滚轮）通用别名变量定义在 :root，保证所有页面都能继承。
+     注意：开关"反复变灰"的真正根因不是变量作用域，而是 DOM 标签——
+     用 <button> 会被宿主全局 button 样式覆盖成灰白，必须用 <span>（见 .ntf-switch）。 */
+  --ios-blue: var(--nt-primary);
+  --row-line: var(--nt-outline-variant);
 }
 
 /* 整页铺主题表面色：插件 iframe 原本全透明，宿主壁纸会透出来，
@@ -1141,37 +1147,6 @@ textarea.input {
   position: relative;
 }
 
-/* 弹层背后的列表背景（只读） */
-.ntf-backdrop {
-  opacity: 0.55;
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.ntf-bg-fakebar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  font-size: 0.95em;
-  font-weight: 600;
-  color: var(--nt-text);
-  padding: 10px 0 14px;
-}
-.ntf-bg-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 4px;
-  border-bottom: 1px solid var(--row-line);
-}
-.ntf-bg-row .ic { color: var(--tone, var(--nt-primary)); flex: 0 0 auto; }
-.ntf-bg-row .tx { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.ntf-bg-row .tx b { font-size: 0.95em; font-weight: 500; color: var(--nt-text); }
-.ntf-bg-row .tx small { font-size: 0.76em; color: var(--nt-text-variant); }
-.ntf-bg-empty { padding: 30px 0; text-align: center; color: var(--nt-text-variant); }
-
 /* 遮罩：铺满 iframe 视口 */
 .ntf-ov-mask {
   position: fixed;
@@ -1520,6 +1495,8 @@ textarea.input {
 .ntf-cal-switch .ntf-pill.on { background: var(--ios-blue); color: var(--nt-on-primary); }
 .ntf-wheel-head .ntf-wheel-cancel { color: var(--nt-text); cursor: pointer; min-width: 52px; }
 .ntf-wheel-head .ntf-wheel-ok { color: var(--ios-blue); cursor: pointer; min-width: 52px; text-align: right; font-weight: 600; }
+/* 提醒时间滚轮的中段标题（与日期滚轮的公历/农历切换占位对齐）。 */
+.ntf-wheel-head .ntf-wheel-title { color: var(--nt-text); font-weight: 600; text-align: center; }
 
 /* 节日库 */
 .ntf-fest-tabs {
@@ -1573,25 +1550,6 @@ textarea.input {
   min-height: 34px !important;
 }
 .ntf-ig-row .ntf-ig-lb { flex: 0 0 auto !important; font-size: 0.9em !important; color: var(--nt-text-variant) !important; }
-
-/* 提醒时间弹层里的时间选择器（表单行本身用普通文本右对齐，见 .ntf-row .val）。 */
-.ntf-time-pick {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  padding: 14px 0 18px !important;
-}
-.ntf-time-pick input[type="time"] {
-  font-size: 1.5em !important;
-  text-align: center !important;
-  border: none !important;
-  outline: none !important;
-  background: var(--nt-surface-container) !important;
-  color: var(--nt-text) !important;
-  padding: 8px 16px !important;
-  border-radius: 10px !important;
-  font-variant-numeric: tabular-nums;
-}
 
 /* 提醒 / 重复的选项弹层（iOS Action Sheet）。z-index 高于表单与日期滚轮，盖在最上层。 */
 .ntf-opt-sheet {
@@ -1657,8 +1615,7 @@ html.nta-dark .ntf-opt-sheet {
   box-shadow: 0 -12px 40px var(--nta-shadow-3), 0 -1px 0 var(--nta-dark-edge-soft);
 }
 html.nta-dark .ntf-list,
-html.nta-dark .ntf-note,
-html.nta-dark .ntf-time-pick input[type="time"] {
+html.nta-dark .ntf-note {
   background: color-mix(in srgb, var(--nt-surface) 70%, var(--nt-text)) !important;
   border-color: var(--nta-dark-edge-soft);
 }

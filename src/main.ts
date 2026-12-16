@@ -161,8 +161,8 @@ let records: Rec[] = [];
 let filter: Rec["kind"] | null = null;
 let view: "list" | "detail" | "form" | "settings" = "list";
 /** 全局设置：日程提前几天开始；设置页里改动的是草稿，返回时统一保存并批量重建日程。 */
-let settings: Settings = { startDays: 0 };
-let settingsDraft = 0;
+let settings: Settings = { startDays: 0, showCount: true };
+let settingsDraft: Settings = { startDays: 0, showCount: true };
 let currentId: string | null = null;
 let countingUp = false;
 let justFlipped = false;
@@ -181,12 +181,15 @@ let formStage: "picker" | "form" = "picker";
 let formIsNew = true;
 /** 滚轮日期弹层是否打开。 */
 let dateOpen = false;
+/** 提醒时间的时/分滚轮弹层是否打开（复用日期滚轮的拖拽机制，避免原生 time picker 在桌面 WebView 里定位错乱）。 */
+let timeOpen = false;
 /** 滚轮里临时选择的历法（公历/农历），确定时才写回 draft。 */
 let pickCal: "solar" | "lunar" = "solar";
 /** 滚轮里临时选择的"忽略年份"（仅生日），确定时才写回 draft。 */
 let pickIgnoreYear = false;
 /** 滚轮当前选中索引：读取只认这份状态，不依赖 scrollTop（WebView 里 scrollTop 可能赋值失效）。 */
-let wheelPick: { y: number; m: number; d: number } = { y: 0, m: 0, d: 0 };
+/** y/m/d 供日期滚轮；h/mi 供提醒时间的时/分滚轮。 */
+let wheelPick: { y: number; m: number; d: number; h: number; mi: number } = { y: 0, m: 0, d: 0, h: 9, mi: 0 };
 /**
  * 自绘转轮的拖动状态。用 transform 位移代替原生滚动——原生 overflow-y:auto 在插件 iframe 里
  * 会被宿主吃掉/撑破容器（内容溢出到弹层外），所以改成指针拖动 + transform + 吸附。
@@ -206,10 +209,6 @@ let formAnim = false;
 let subSheetAnim = false;
 /** 提醒 / 重复的底部选项弹层。 */
 let optOpen: "remind" | "repeat" | null = null;
-/** 提醒时间的底部选择弹层（用普通文本显示右对齐，系统在弹层里选时间）。 */
-let timeOpen = false;
-/** 弹层里临时选的时间，点确定才写回 draft。 */
-let pickTime = "09:00";
 /** 节日库弹层是否打开。 */
 let festLibOpen = false;
 let festCat = "传统";
@@ -450,14 +449,15 @@ function renderList(): void {
   // 页面其他区域透出壁纸，形状与 NextTodo 原生分组列表一致。
   // 标题由宿主渲染，设置齿轮也在标题右侧由宿主原生提供（plugin.json 的 settings 扩展点）。
   // 这里不再自绘标题栏，避免与宿主标题重复。
-  app.innerHTML = `<div class="page">
-  <section class="nta-listcard">
+  const listCard = `<section class="nta-listcard">
     <div class="filterbar">
       <button class="filter-trigger" data-act="filter-toggle" aria-expanded="${filterOpen}"><span>${currentLabel}</span>${icon("chevron", 18)}</button>
       <div class="menu"${filterOpen ? "" : " hidden"}>${menuItems}</div>
     </div>
     ${rows.length ? `<div class="rows">${rowsHtml}</div>` : empty}
-  </section>
+  </section>`;
+  app.innerHTML = `<div class="page">
+  ${listCard}
   <button class="fab" data-act="new" aria-label="${t("添加纪念日", "Add a day")}">${icon("plus", 28)}</button>
 </div>`;
 }
@@ -471,7 +471,8 @@ function startDaysLabel(days: number): string {
 }
 
 function renderSettings(): void {
-  const days = settingsDraft;
+  const days = settingsDraft.startDays;
+  const showCount = settingsDraft.showCount;
   // 在宿主的 settings 对话框里，标题与关闭按钮由宿主提供；
   // 仅当被当作普通页面打开时才自绘返回栏（兼容旧路径）。
   const standalone = nt.context.place !== "settings";
@@ -498,6 +499,13 @@ function renderSettings(): void {
         <span class="nts-unit">${t("天", "d")}</span>
       </div>
     </div>
+    <div class="nts-row">
+      <div class="nts-row-main">
+        <span class="nts-row-label">${t("日程显示年龄 / 周年", "Show age / years in tasks")}</span>
+        <span class="nts-row-desc">${t("生日显示「34 岁生日」，纪念日显示「10 周年」", "Birthdays show \"34th birthday\", anniversaries show \"10th anniversary\"")}</span>
+      </div>
+      <span class="ntf-switch${showCount ? " on" : ""}" data-act="show-count" role="switch" aria-checked="${showCount}" aria-label="${t("日程显示年龄 / 周年", "Show age / years in tasks")}"><i></i></span>
+    </div>
   </section>
   <div class="nts-info">${t("当前：", "Now: ")}<b>${startDaysLabel(days)}</b></div>
 </div>`;
@@ -508,7 +516,7 @@ function renderSettings(): void {
  * 由于 syncTask 用 nextDate 动态算 due，start 也自动跟着滚到下一个周期。
  */
 async function applySettings(): Promise<void> {
-  settings = { startDays: settingsDraft };
+  settings = { ...settingsDraft };
   try {
     await saveSettings(settings);
   } catch (error) {
@@ -518,7 +526,7 @@ async function applySettings(): Promise<void> {
   for (const rec of records) {
     if (!rec.taskId && !rec.showInTodo) continue;
     try {
-      const taskId = await syncTask(rec, from, settings.startDays);
+      const taskId = await syncTask(rec, from, settings.startDays, settings.showCount);
       if (taskId) rec.taskId = taskId;
     } catch (error) {
       console.error("[anniversaries] resync failed:", rec.id, error);
@@ -791,7 +799,6 @@ interface FormConf {
   dateLb: string;
   repeat: Rec["repeat"];
   notePh: string;
-  remindTime: boolean;
   lunar: boolean;
   lib: boolean;
 }
@@ -799,19 +806,19 @@ const FORM: Record<Rec["kind"], FormConf> = {
   birthday: {
     title: "添加生日", namePh: "TA的名字", dateLb: "出生日", repeat: "yearly",
     notePh: "TA喜欢什么？想收到什么样的礼物？关于你们之间的回忆？统统记录下来吧～",
-    remindTime: true, lunar: true, lib: false,
+    lunar: true, lib: false,
   },
   anniversary: {
     title: "添加纪念日", namePh: "纪念日名称", dateLb: "纪念日", repeat: "none",
-    notePh: "记录下当天的美好回忆吧～", remindTime: false, lunar: true, lib: false,
+    notePh: "记录下当天的美好回忆吧～", lunar: true, lib: false,
   },
   countdown: {
     title: "添加倒计时", namePh: "倒计时名称", dateLb: "目标日", repeat: "none",
-    notePh: "写下一段激励自己的话语吧～", remindTime: false, lunar: false, lib: false,
+    notePh: "写下一段激励自己的话语吧～", lunar: false, lib: false,
   },
   festival: {
     title: "添加节日", namePh: "节日名称", dateLb: "节日", repeat: "yearly",
-    notePh: "描述一下节日的起源、趣闻吧～", remindTime: false, lunar: true, lib: true,
+    notePh: "描述一下节日的起源、趣闻吧～", lunar: true, lib: true,
   },
 };
 
@@ -838,6 +845,12 @@ function newDraft(): Rec {
 
 const WHEEL_H = 40;          // 每行高度
 const YEARS = Array.from({ length: 86 }, (_, i) => 1950 + i); // 1950-2035
+const GAN = "甲乙丙丁戊己庚辛壬癸";
+const ZHI = "子丑寅卯辰巳午未申酉戌亥";
+/** 公历年份对应的干支（如 2025 → 乙巳），农历滚轮年份列在数字前显示。 */
+function ganZhi(year: number): string {
+  return GAN[(((year - 4) % 10) + 10) % 10] + ZHI[(((year - 4) % 12) + 12) % 12];
+}
 const LMON = ["正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "腊月"];
 const LDAY = [
   "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",
@@ -846,17 +859,89 @@ const LDAY = [
 ];
 const SMON = Array.from({ length: 12 }, (_, i) => `${i + 1}${t("月", "M")}`);
 const SDAY = Array.from({ length: 31 }, (_, i) => `${i + 1}${t("日", "D")}`);
+/** 提醒时间滚轮：小时 00-23、分钟 00-59，补零保持 HH:MM 定宽。 */
+const HOURS = Array.from({ length: 24 }, (_, i) => pad2(i));
+const MINS = Array.from({ length: 60 }, (_, i) => pad2(i));
 
-/** 当前表单类型的滚轮初始索引。 */
-function wheelInit(): { y: number; m: number; d: number } {
+/** 当前表单类型的滚轮初始索引。h/mi 从提醒时间解析，日期滚轮不用但需保持 wheelPick 结构完整。 */
+function wheelInit(): { y: number; m: number; d: number; h: number; mi: number } {
   const rec = draft;
+  const [rh, rm] = (rec?.remindTime ?? "09:00").split(":").map(Number);
   const base = parseYmd(rec?.date ?? "") ?? today();
   const lunar = rec?.calendar === "lunar";
+  // 农历记录里 date 存的是换算后的阳历日期，腊月会落到下一个阳历年。
+  // 滚轮的「年」必须是农历年本身：用阳历年份会让每次编辑原样保存都把农历年 +1。
+  // 用 toLunar 从阳历日期反推真正的农历年；新记录或非农历时才退回阳历年。
+  const year = lunar && rec?.date ? toLunar(rec.date)?.year ?? base.getFullYear() : base.getFullYear();
+  const yi = YEARS.indexOf(year);
   return {
-    y: Math.max(0, YEARS.indexOf(base.getFullYear())) >= 0 ? YEARS.indexOf(base.getFullYear()) : YEARS.indexOf(today().getFullYear()),
+    y: yi >= 0 ? yi : YEARS.indexOf(today().getFullYear()),
     m: lunar ? Math.max(0, Math.min(11, (rec?.lunarMonth ?? 1) - 1)) : base.getMonth(),
     d: lunar ? Math.max(0, Math.min(29, (rec?.lunarDay ?? 1) - 1)) : base.getDate() - 1,
+    h: Math.max(0, Math.min(23, Number.isFinite(rh) ? rh : 9)),
+    mi: Math.max(0, Math.min(59, Number.isFinite(rm) ? rm : 0)),
   };
+}
+
+/**
+ * 切换公历/农历时，把滚轮当前选中的"那一天"换算到目标历法，保持是同一天
+ * （时光序式：农历 2025 腊月廿五 ⇄ 公历 2026-02-12）。
+ * 直接改 wheelPick 的索引，而不是重新 wheelInit()——后者只会读 rec.date，
+ * 导致切过去仍显示旧数字、农历公历对不上。
+ */
+function convertWheelCalendar(to: "solar" | "lunar"): void {
+  const rec = draft;
+  const isBirthday = rec?.kind === "birthday";
+  const noYear = rec?.kind === "festival" || (isBirthday && pickIgnoreYear);
+  const from = pickCal;
+  if (from === to) return;
+
+  // 当前滚轮选中的年月日（索引 -> 实际值）；无年份列时用今年占位。
+  const curYear = noYear ? today().getFullYear() : YEARS[wheelPick.y] ?? today().getFullYear();
+  const curMonth = wheelPick.m + 1;
+  const curDay = wheelPick.d + 1;
+
+  let solarDate: string | null = null;
+  let lunarParts: { year: number; month: number; day: number } | null = null;
+
+  if (from === "lunar") {
+    // 农历 -> 公历：先把农历年月日换成阳历字符串。
+    solarDate = lunarToSolar(curYear, curMonth, curDay);
+    if (!solarDate) return; // 该农历日期不存在（如无腊月三十），保持原样不切。
+  } else {
+    // 公历 -> 农历：先拼成合法阳历日期。
+    const last = new Date(curYear, curMonth, 0).getDate();
+    solarDate = `${curYear}-${pad2(curMonth)}-${pad2(Math.min(curDay, last))}`;
+  }
+
+  if (to === "lunar") {
+    lunarParts = toLunar(solarDate!);
+    if (!lunarParts) return;
+  }
+
+  if (to === "solar") {
+    const d = parseYmd(solarDate!) ?? today();
+    wheelPick = {
+      ...wheelPick,
+      y: noYear ? wheelPick.y : idxOfYear(d.getFullYear()),
+      m: d.getMonth(),
+      d: d.getDate() - 1,
+    };
+  } else {
+    const l = lunarParts!;
+    wheelPick = {
+      ...wheelPick,
+      y: noYear ? wheelPick.y : idxOfYear(l.year),
+      m: Math.max(0, Math.min(11, l.month - 1)),
+      d: Math.max(0, Math.min(29, l.day - 1)),
+    };
+  }
+}
+
+/** YEARS 里某年份的索引；越界时回退到今年。 */
+function idxOfYear(year: number): number {
+  const i = YEARS.indexOf(year);
+  return i >= 0 ? i : YEARS.indexOf(today().getFullYear());
 }
 
 function wheelCol(items: string[], init: number, key: string): string {
@@ -890,11 +975,33 @@ function dateWheelSheet(anim: boolean): string {
     ${igRow}
     <div class="ntf-wheel">
       <div class="ntf-wcols${noYear ? " no-year" : ""}">
-        ${noYear ? "" : wheelCol(YEARS.map(String), wheelPick.y, "y")}
+        ${noYear ? "" : wheelCol(lunar ? YEARS.map((y) => `${ganZhi(y)}${y}`) : YEARS.map(String), wheelPick.y, "y")}
         ${noYear ? "" : `<span class="ntf-wslash">/</span>`}
         ${wheelCol(mons, wheelPick.m, "m")}
         <span class="ntf-wslash">/</span>
         ${wheelCol(days, wheelPick.d, "d")}
+      </div>
+      <div class="ntf-wsel"></div>
+      <div class="ntf-wfade top"></div><div class="ntf-wfade bot"></div>
+    </div>
+  </div>`;
+}
+
+/** 提醒时间滚轮弹层：时/分两列，位置固定在底部，与日期滚轮同一套拖动机制。 */
+function timeWheelSheet(anim: boolean): string {
+  const style = ` style="z-index:32${anim ? "" : ";animation:none"}"`;
+  return `<div class="ntf-ov-mask" data-act="time-close" style="z-index:31"></div>
+  <div class="ntf-wheel-sheet"${style}>
+    <div class="ntf-wheel-head">
+      <span class="ntf-wheel-cancel" data-act="time-close">${t("取消", "Cancel")}</span>
+      <span class="ntf-wheel-title">${t("提醒时间", "Reminder time")}</span>
+      <span class="ntf-wheel-ok" data-act="time-ok">${t("确定", "OK")}</span>
+    </div>
+    <div class="ntf-wheel">
+      <div class="ntf-wcols">
+        ${wheelCol(HOURS, wheelPick.h, "h")}
+        <span class="ntf-wslash">:</span>
+        ${wheelCol(MINS, wheelPick.mi, "mi")}
       </div>
       <div class="ntf-wsel"></div>
       <div class="ntf-wfade top"></div><div class="ntf-wfade bot"></div>
@@ -955,33 +1062,9 @@ function optionSheet(): string {
   </div>`;
 }
 
-/** 提醒时间的底部选择弹层：原生 time 控件交给系统选，表单行用普通文本右对齐。 */
-function timeSheet(): string {
-  const rec = draft;
-  if (!rec || !timeOpen) return "";
-  const style = subSheetAnim ? "" : ' style="animation:none"';
-  return `<div class="ntf-ov-mask" data-act="time-close" style="z-index:29"></div>
-  <div class="ntf-opt-sheet"${style}>
-    <div class="ntf-opt-head"><span class="ttl">${t("提醒时间", "Reminder time")}</span></div>
-    <div class="ntf-time-pick"><input type="time" data-act="rtime" value="${esc(pickTime)}" aria-label="${t("提醒时间", "Reminder time")}" /></div>
-    <div class="ntf-opt-cancel" data-act="time-ok">${t("确定", "OK")}</div>
-  </div>`;
-}
-
-/** 弹层背后的列表背景（只读，让底部弹出有层级感）。 */
-function listBackdrop(): string {
-  const shown = filter ? records.filter((r) => r.kind === filter) : records.slice();
-  const rows = shown.slice(0, 6).map((rec) => {
-    const meta = metaOf(rec.kind);
-    return `<div class="ntf-bg-row"><span class="ic">${icon(meta.icon, 22)}</span><span class="tx"><b>${esc(titleOf(rec))}</b><small>${esc(subtitleOf(rec))}</small></span></div>`;
-  }).join("");
-  return `<div class="ntf-backdrop"><div class="ntf-bg-fakebar">${t("全部", "All")} ${icon("chevron", 16)}</div>${rows || `<div class="ntf-bg-empty">${t("还没有记录", "Nothing yet")}</div>`}</div>`;
-}
-
-/** 类型选择底部弹层。 */
+/** 类型选择底部弹层。背景是未被销毁的真实列表，这里只放遮罩与面板。 */
 function kindPickerSheet(): string {
-  return `${listBackdrop()}
-  <div class="ntf-ov-mask" data-act="form-close"></div>
+  return `<div class="ntf-ov-mask" data-act="form-close"></div>
   <div class="ntf-picker-sheet">
     <div class="ntf-picker-head"><span class="cancel" data-act="form-close">${t("取消", "Cancel")}</span><span class="ttl">${t("添加倒数纪念日", "Add a day")}</span></div>
     <div class="ntf-kinds">${META.map((m) => `<button class="ntf-kind" data-act="pick" data-val="${m.id}">
@@ -994,8 +1077,17 @@ function kindPickerSheet(): string {
 function renderForm(): void {
   const rec = draft;
   if (!rec) return;
+  // 弹层叠加在真实列表 DOM 之上，不销毁列表：这样背景仍是当前页面真正的列表
+  // （手机/PC 样式天然一致，无需复制假列表），上面只盖一层半透明遮罩做分隔。
+  // 用固定的 .ntf-layer 容器承载弹层，滚轮交互反复重建时只替换该容器内容。
+  let layer = app.querySelector<HTMLElement>(".ntf-layer");
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.className = "ntf-layer";
+    app.appendChild(layer);
+  }
   if (formStage === "picker") {
-    app.innerHTML = `<div class="ntf-root">${kindPickerSheet()}</div>`;
+    layer.innerHTML = `<div class="ntf-root">${kindPickerSheet()}</div>`;
     return;
   }
 
@@ -1014,12 +1106,12 @@ function renderForm(): void {
   const libBtn = conf.lib
     ? `<span class="ntf-lib-btn" data-act="festlib">${icon("star", 20)}<span>${t("节日库", "Festivals")}</span></span>`
     : "";
-  // 提醒行在「提醒时间」上方；只有真正选择了提醒（非「不提醒」）时才显示提醒时间行。
-  const showTime = conf.remindTime && rec.remindOn;
+  // 提醒行在「提醒时间」上方；只要开启了提醒（非「不提醒」）就显示提醒时间行。
+  // 不再按类型区分：倒计时/纪念日/节日与生日一样都能设置提醒时间。
+  const showTime = rec.remindOn;
   const sheetStyle = formAnim ? "" : ' style="animation:none"';
 
-  app.innerHTML = `<div class="ntf-root">
-    ${listBackdrop()}
+  layer.innerHTML = `<div class="ntf-root">
     <div class="ntf-ov-mask" data-act="form-close"></div>
     <div class="ntf-form-sheet"${sheetStyle}>
       <div class="ntf-nav"><span class="cancel" data-act="form-cancel">${t("取消", "Cancel")}</span><span class="ttl">${title}</span><span class="save" data-act="save">${t("保存", "Save")}</span></div>
@@ -1036,13 +1128,13 @@ function renderForm(): void {
       </div>
     </div>
     ${dateOpen ? dateWheelSheet(subSheetAnim) : ""}
+    ${timeOpen ? timeWheelSheet(subSheetAnim) : ""}
     ${festLibOpen ? festLibSheet(subSheetAnim) : ""}
     ${optOpen ? optionSheet() : ""}
-    ${timeOpen ? timeSheet() : ""}
   </div>`;
 
   // 渲染后把滚轮列滚到初始选中位置并高亮（rAF 延后，等 WebView 布局完成后再滚动）。
-  if (dateOpen) syncWheels();
+  if (dateOpen || timeOpen) syncWheels();
   // 动画标记消费一次：首次进入播放，之后交互重建不再播放。
   formAnim = false;
   subSheetAnim = false;
@@ -1082,7 +1174,7 @@ function wheelIndexFromOffset(col: HTMLElement, offset: number): number {
 /* ---------- data actions ---------- */
 
 async function commit(rec: Rec): Promise<void> {
-  const taskId = await syncTask(rec, today(), settings.startDays);
+  const taskId = await syncTask(rec, today(), settings.startDays, settings.showCount);
   const saved: Rec = { ...rec };
   if (taskId) saved.taskId = taskId;
   else delete saved.taskId;
@@ -1106,7 +1198,7 @@ function syncTodoImmediately(rec: Rec): void {
   const want = rec.showInTodo;
   void (async () => {
     try {
-      const taskId = await syncTask(rec, today(), settings.startDays);
+      const taskId = await syncTask(rec, today(), settings.startDays, settings.showCount);
       // 期间又被切换过，丢弃过期结果。
       if (gen !== todoSyncGen || want !== rec.showInTodo) return;
       const idx = records.findIndex((r) => r.id === rec.id);
@@ -1256,32 +1348,43 @@ app.addEventListener("click", (event) => {
   }
   // 设置：齿轮进入；返回时保存并把新天数应用到所有日程；步进器只改草稿做局部更新。
   if (act === "settings-open") {
-    settingsDraft = settings.startDays;
+    settingsDraft = { ...settings };
     filterOpen = false;
     view = "settings";
     render();
     return;
   }
   if (act === "settings-back") {
-    const changed = settingsDraft !== settings.startDays;
+    const changed = settingsDraft.startDays !== settings.startDays || settingsDraft.showCount !== settings.showCount;
     view = "list";
     render();
     if (changed) {
+      void applySettings().then(() => {
+        void nt.ui.toast(t("已更新所有日程", "Updated all tasks"));
+      });
+    }
+    return;
+  }
+  if (act === "start-minus" || act === "start-plus") {
+    const next = Math.max(0, Math.min(30, settingsDraft.startDays + (act === "start-plus" ? 1 : -1)));
+    if (next === settingsDraft.startDays) return;
+    settingsDraft.startDays = next;
+    renderSettings();
+    // 宿主设置对话框里没有"返回"按钮来触发保存，调整为即时保存并应用到全部日程。
+    if (nt.context.place === "settings") {
       void applySettings().then(() => {
         void nt.ui.toast(t("已更新所有日程的开始时间", "Updated all task start dates"));
       });
     }
     return;
   }
-  if (act === "start-minus" || act === "start-plus") {
-    const next = Math.max(0, Math.min(30, settingsDraft + (act === "start-plus" ? 1 : -1)));
-    if (next === settingsDraft) return;
-    settingsDraft = next;
+  if (act === "show-count") {
+    settingsDraft.showCount = !settingsDraft.showCount;
     renderSettings();
-    // 宿主设置对话框里没有"返回"按钮来触发保存，调整为即时保存并应用到全部日程。
+    // 对话框模式即时保存并把新标题应用到全部日程。
     if (nt.context.place === "settings") {
       void applySettings().then(() => {
-        void nt.ui.toast(t("已更新所有日程的开始时间", "Updated all task start dates"));
+        void nt.ui.toast(t("已更新所有日程标题", "Updated all task titles"));
       });
     }
     return;
@@ -1315,7 +1418,6 @@ app.addEventListener("click", (event) => {
     dateOpen = false;
     festLibOpen = false;
     optOpen = null;
-    timeOpen = false;
     formAnim = true;
     view = "form";
     render();
@@ -1364,8 +1466,7 @@ app.addEventListener("click", (event) => {
       dateOpen = false;
       festLibOpen = false;
       optOpen = null;
-      timeOpen = false;
-      formAnim = true;
+        formAnim = true;
       pickCal = rec.calendar;
       view = "form";
       render();
@@ -1390,8 +1491,8 @@ app.addEventListener("click", (event) => {
   if (act === "form-close") {
     draft = null;
     dateOpen = false;
-    festLibOpen = false;
     timeOpen = false;
+    festLibOpen = false;
     formStage = "picker";
     view = "list";
     render();
@@ -1400,8 +1501,8 @@ app.addEventListener("click", (event) => {
   // 表单取消：新建回类型选择，编辑回列表并保持展开。
   if (act === "form-cancel") {
     dateOpen = false;
-    festLibOpen = false;
     timeOpen = false;
+    festLibOpen = false;
     if (formIsNew) {
       formStage = "picker";
       renderForm();
@@ -1451,12 +1552,12 @@ app.addEventListener("click", (event) => {
   // 打开日期滚轮（点日期行其余区域；点分段控件由上面的 cal-set 处理）。
   if (act === "wheel-open") {
     dateOpen = true;
+    timeOpen = false;
     pickCal = rec.calendar;
     pickIgnoreYear = rec.kind === "birthday" && rec.ignoreYear === true;
     wheelPick = wheelInit();
     subSheetAnim = true;
     optOpen = null;
-    timeOpen = false;
     renderForm();
     return;
   }
@@ -1466,9 +1567,12 @@ app.addEventListener("click", (event) => {
     return;
   }
   if (act === "wheel-cal") {
-    pickCal = val === "lunar" ? "lunar" : "solar";
-    wheelPick = wheelInit();
-    subSheetAnim = true;
+    const nextCal = val === "lunar" ? "lunar" : "solar";
+    // 保持"同一天"换算：农历 2025 腊月廿五 -> 公历 2026-02-12，反之亦然。
+    convertWheelCalendar(nextCal);
+    pickCal = nextCal;
+    // 切换历法只是换滚轮内容，不重播弹层滑入动画：保持 subSheetAnim=false（渲染末尾会重置），
+    // 弹层带 animation:none 直接切换，与 wheel-ig 的处理一致。
     renderForm();
     return;
   }
@@ -1508,27 +1612,14 @@ app.addEventListener("click", (event) => {
     renderForm();
     return;
   }
-  // 提醒 / 重复：打开底部选项弹层（不再循环切换）。
-  if (act === "remind-open" || act === "repeat-open") {
-    optOpen = act === "remind-open" ? "remind" : "repeat";
-    dateOpen = false;
-    festLibOpen = false;
-    timeOpen = false;
-    subSheetAnim = true;
-    renderForm();
-    return;
-  }
-  if (act === "opt-close") {
-    optOpen = null;
-    renderForm();
-    return;
-  }
-  // 提醒时间：从底部弹层里用系统控件选时间（显示行保持普通文本右对齐）。
+  // 提醒时间：点整行直接弹出底部时/分滚轮（原生 time picker 在桌面 WebView 里会弹到左下角，位置不受控）。
   if (act === "time-open") {
+    const [hh, mm] = (rec.remindTime || "09:00").split(":").map(Number);
+    wheelPick.h = Math.max(0, Math.min(23, Number.isFinite(hh) ? hh : 9));
+    wheelPick.mi = Math.max(0, Math.min(59, Number.isFinite(mm) ? mm : 0));
     timeOpen = true;
-    pickTime = rec.remindTime || "09:00";
-    optOpen = null;
     dateOpen = false;
+    optOpen = null;
     festLibOpen = false;
     subSheetAnim = true;
     renderForm();
@@ -1540,8 +1631,23 @@ app.addEventListener("click", (event) => {
     return;
   }
   if (act === "time-ok") {
-    rec.remindTime = pickTime || "09:00";
+    rec.remindTime = `${HOURS[wheelPick.h]}:${MINS[wheelPick.mi]}`;
     timeOpen = false;
+    renderForm();
+    return;
+  }
+  // 提醒 / 重复：打开底部选项弹层（不再循环切换）。
+  if (act === "remind-open" || act === "repeat-open") {
+    optOpen = act === "remind-open" ? "remind" : "repeat";
+    dateOpen = false;
+    timeOpen = false;
+    festLibOpen = false;
+    subSheetAnim = true;
+    renderForm();
+    return;
+  }
+  if (act === "opt-close") {
+    optOpen = null;
     renderForm();
     return;
   }
@@ -1572,8 +1678,8 @@ app.addEventListener("click", (event) => {
   if (act === "festlib") {
     festLibOpen = true;
     dateOpen = false;
-    optOpen = null;
     timeOpen = false;
+    optOpen = null;
     subSheetAnim = true;
     renderForm();
     return;
@@ -1621,7 +1727,6 @@ app.addEventListener("input", (event) => {
 
   if (act === "title") rec.title = el.value;
   else if (act === "note") rec.note = el.value;
-  else if (act === "rtime") pickTime = el.value || "09:00";
 });
 
 /* ---------- 自绘转轮：指针拖动 + 吸附（原生 overflow 滚动在 iframe 里失效） ---------- */
@@ -1630,7 +1735,7 @@ app.addEventListener("input", (event) => {
 let wheelDragEndAt = 0;
 
 app.addEventListener("pointerdown", (event) => {
-  if (!dateOpen) return;
+  if (!dateOpen && !timeOpen) return;
   const col = (event.target as HTMLElement).closest<HTMLElement>(".ntf-wcol");
   if (!col) return;
   const track = col.querySelector<HTMLElement>(".ntf-wtrack");
@@ -1690,7 +1795,7 @@ async function main(): Promise<void> {
   nt.on("context", applyTheme);
   records = await loadRecords();
   settings = await loadSettings();
-  settingsDraft = settings.startDays;
+  settingsDraft = { ...settings };
   // 宿主在标题旁的设置按钮里加载 settings.html：只显示设置内容，不加载列表。
   if (nt.context.place === "settings") {
     view = "settings";
