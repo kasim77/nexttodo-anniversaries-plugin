@@ -36,61 +36,9 @@ const app: HTMLElement = root;
 const zh = (): boolean => nt.context.language === "zh";
 const t = (cn: string, en: string): string => (zh() ? cn : en);
 
-/**
- * 主题同步：
- * - nta-glass：base=glass 时列表卡片用半透明主题色 + backdrop-filter，透出壁纸但模糊。
- * - nta-dark：深色下把底部弹层提亮一档并补上边界，否则弹层和页面都是近黑，分不清。
- * - 玻璃参数优先读宿主注入的变量（--nt-glass-* 等），没有则读 --nt-surface 自带的 alpha，
- *   都没有才回退到 56% / 18px。只切 class 和写 CSS 变量，不重建 DOM，主题切换即时生效。
- */
-function applyTheme(): void {
-  const theme = nt.context.theme;
-  const glass = theme?.base === "glass";
-  const root = document.documentElement;
-  root.classList.toggle("nta-glass", glass);
-  root.classList.toggle("nta-dark", theme?.dark === true);
-  if (!glass) return;
-
-  const cs = getComputedStyle(root);
-  // 扫描宿主注入的 --nt-* 变量，按关键字找玻璃参数；变量名在不同版本里可能略有差异。
-  // 例如 --nt-glass-opacity:56%、--nt-glass-blur:18px 都能识别。
-  const readVar = (keywords: string[], kind: "opacity" | "blur"): number => {
-    for (let i = 0; i < cs.length; i += 1) {
-      const name = cs[i];
-      if (!name.startsWith("--nt-")) continue;
-      const lower = name.toLowerCase();
-      if (!keywords.some((key) => lower.includes(key))) continue;
-      const raw = cs.getPropertyValue(name).trim();
-      const num = Number.parseFloat(raw);
-      if (!Number.isFinite(num) || num <= 0) continue;
-      if (kind === "opacity") return raw.endsWith("%") || num > 1 ? num / 100 : num;
-      return num;
-    }
-    return Number.NaN;
-  };
-
-  // 宿主若把表面色本身设为半透明，探针读到的 alpha 就是系统的卡片不透明度。
-  const probe = document.createElement("span");
-  probe.style.cssText = "position:fixed;left:-9999px;width:0;height:0;pointer-events:none;background:var(--nt-surface)";
-  root.appendChild(probe);
-  const computed = getComputedStyle(probe).backgroundColor;
-  probe.remove();
-  const parts = computed.match(/[\d.]+/g);
-  const surfaceAlpha = parts && parts.length >= 4 ? Number(parts[3]) : 1;
-
-  const explicit = readVar(["glass-opacity", "glass-alpha", "card-opacity", "glass-card"], "opacity");
-  const blur = readVar(["glass-blur", "blur-radius", "backdrop-blur"], "blur");
-  // color-mix 的最终 alpha = 百分比 × 表面色自带 alpha：
-  // 表面色已带系统透明度时用 100%（原样保留）；显式玻璃参数则直接用它的值。
-  const percent = Number.isFinite(explicit)
-    ? Math.min(0.92, Math.max(0.35, explicit))
-    : surfaceAlpha < 1 ? 1 : 0.56;
-
-  // 只写百分比，让 CSS 用 color-mix 混主题表面色：颜色始终来自 --nt- 变量，
-  // 既跟系统透明度走，也不写死色值（社区 check --strict 会查固定颜色）。
-  root.style.setProperty("--nta-glass-percent", `${Math.round(percent * 100)}%`);
-  root.style.setProperty("--nta-glass-blur", `${Number.isFinite(blur) ? Math.min(32, blur) : 18}px`);
-}
+/* 主题完全由宿主注入的 --nt-* 公共变量驱动：深浅色、四种 base、玻璃磨砂都已编码进变量值
+   （见 NextTodo 的 look()/frame.css：--nt-group、--nt-card-edge、--nt-card-backdrop 等），
+   插件只引用即可，无需自己探测 theme.base 或读取玻璃参数。 */
 
 interface KindMeta {
   id: Rec["kind"];
@@ -267,8 +215,27 @@ function subtitleOf(rec: Rec): string {
   return lunar ? `${solar}（${lunarText(lunar)}）` : solar;
 }
 
-/** Birthday rows carry the age they will turn on the upcoming birthday. */
+/**
+ * 已满周年数（按今天算，和展开面板一致）。区别于日历标题按"到期那天"算：
+ * 列表行显示的是"到今天已经过了几周年"，例如"结婚 7 周年"。
+ * 起始日在未来（还没到）或不足一年时不显示。农历纪念日按农历算。
+ */
+function yearsElapsed(rec: Rec): number | null {
+  if (rec.kind !== "anniversary") return null;
+  const base = parseYmd(rec.date);
+  if (!base) return null;
+  const now = today();
+  if (daysBetween(base, now) <= 0) return null;
+  const years = rec.calendar === "lunar" ? lunarAge(rec.date, now) : solarAge(rec.date, now);
+  return years !== null && years > 0 ? years : null;
+}
+
+/** Birthday rows carry the age they will turn on the upcoming birthday; anniversaries carry elapsed years. */
 function titleOf(rec: Rec): string {
+  if (rec.kind === "anniversary") {
+    const years = yearsElapsed(rec);
+    return years !== null ? `${rec.title} ${years}${t("周年", "th anniversary")}` : rec.title;
+  }
   if (rec.kind !== "birthday") return rec.title;
   if (rec.ignoreYear) return rec.title;
   const base = parseYmd(rec.date);
@@ -330,9 +297,9 @@ function expandedPanelOf(rec: Rec): string {
     ? `${rec.ignoreYear ? monthDayText(rec.date) : slashDate(rec.date)} ${weekdayName(rec.date, zh())}${lunarStr ? `（${lunarStr}）` : ""}`
     : `${slashDate(rec.date)} · ${weekdayName(rec.date, zh())}${lunarStr ? ` · ${t("农历", "Lunar ")}${lunarStr}` : ""}`;
 
-  // 纪念日周年数显示在名称后面，不足一年不显示；只改面板标题，列表行标题不变。
-  const years = rec.kind === "anniversary" && since > 0 ? solarAge(rec.date, now) : null;
-  const panelTitle = years !== null && years > 0
+  // 纪念日周年数：与列表行共用 yearsElapsed，保证展开前后数字一致（农历也按农历算）。
+  const years = yearsElapsed(rec);
+  const panelTitle = years !== null
     ? `${rec.title}（${years}${t("周年", "yr")}）`
     : rec.title;
 
@@ -1790,9 +1757,15 @@ app.addEventListener("pointercancel", endWheelDrag);
 /* ---------- start ---------- */
 
 async function main(): Promise<void> {
-  applyTheme();
-  // 用户在系统设置里切换主题（含玻璃/普通）时即时更新，无需重建界面。
-  nt.on("context", applyTheme);
+  // 主题由 --nt-* 变量自动跟随，无需手动同步；context 变化只需处理语言切换的重绘。
+  let lastLang = nt.context.language;
+  nt.on("context", () => {
+    const lang = nt.context.language;
+    if (lang === lastLang) return;
+    lastLang = lang;
+    settingsDraft = { ...settings };
+    render();
+  });
   records = await loadRecords();
   settings = await loadSettings();
   settingsDraft = { ...settings };

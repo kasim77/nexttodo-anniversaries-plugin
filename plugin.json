@@ -5,7 +5,7 @@
     "en": "Keep birthdays, anniversaries, countdowns and festivals in one place. Solar or lunar, counting up or down, with age, zodiac and constellation; tasks filed into one folder, optional start-days-early, all shown on the NextTodo calendar."
   },
   "author": { "name": "zzf_allen" },
-  "version": "2.13.0",
+  "version": "2.14.0",
   "api": "1.0",
   "categories": ["reminder", "view"],
   "icon": "icon.svg",

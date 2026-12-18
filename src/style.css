@@ -3,27 +3,30 @@
   font-family: var(--nt-font);
   font-size: var(--nt-font-size);
   line-height: var(--nt-line-height);
-  /* 阴影、遮罩、深色弹层提亮都从主题变量混出，避免写死颜色（社区 check --strict 要求） */
-  --nta-shadow-1: color-mix(in srgb, var(--nt-text) 8%, transparent);
+  /* 卡片质感全部取自宿主公共变量：深浅色、四种 base、玻璃磨砂都已编码进这些值
+     （见 NextTodo look()/frame.css），插件引用即可，与软件自身卡片完全一致。 */
+  --nta-card-bg: var(--nt-group, var(--nt-surface-container, var(--nt-surface)));
+  --nta-card-edge: var(--nt-card-edge, 0 1px 2px color-mix(in srgb, var(--nt-text) 8%, transparent));
+  --nta-card-backdrop: var(--nt-card-backdrop, none);
+  --nta-radius-card: var(--nt-radius, 18px);
+  --nta-radius-ctl: var(--nt-radius-small, 10px);
+  /* 阴影仅用于悬浮层（菜单、弹层），从主题文字色混出，不写死颜色 */
   --nta-shadow-2: color-mix(in srgb, var(--nt-text) 14%, transparent);
   --nta-shadow-3: color-mix(in srgb, var(--nt-text) 22%, transparent);
-  /* 底部弹层遮罩：只需轻微压暗以提示层级，太重会让背景列表"变了样"。 */
   --nta-scrim: color-mix(in srgb, var(--nt-text) 14%, transparent);
-  --nta-dark-edge: color-mix(in srgb, var(--nt-text) 24%, transparent);
-  --nta-dark-edge-soft: color-mix(in srgb, var(--nt-text) 14%, transparent);
-  /* 控件（开关/分段/滚轮）通用别名变量定义在 :root，保证所有页面都能继承。
-     注意：开关"反复变灰"的真正根因不是变量作用域，而是 DOM 标签——
+  /* 控件别名：开关"反复变灰"的真正根因不是变量作用域，而是 DOM 标签——
      用 <button> 会被宿主全局 button 样式覆盖成灰白，必须用 <span>（见 .ntf-switch）。 */
   --ios-blue: var(--nt-primary);
   --row-line: var(--nt-outline-variant);
 }
 
-/* 整页铺主题表面色：插件 iframe 原本全透明，宿主壁纸会透出来，
-   --nt-text 深色文字压在照片上就没有对比度。铺上 --nt-surface 后，
-   文字对比度由主题系统保证（>=4.5:1），深浅色自动跟随。!important 防宿主 CSS 覆盖。 */
+/* 整页铺主题容器色：iframe 原本全透明，壁纸会透出来导致文字对比度不足。
+   --nt-surface-container 在 glass 主题下由宿主设为自带 alpha 的半透明色，壁纸自然透出；
+   其余主题下不透明。深浅色、四种 base 全部由变量值决定，无需插件探测。
+   !important 防宿主全局 CSS 覆盖。 */
 html,
 body {
-  background: var(--nt-surface) !important;
+  background: var(--nt-surface-container, var(--nt-surface)) !important;
 }
 
 body {
@@ -43,17 +46,6 @@ body {
   padding: var(--nt-space);
   /* 内容不满一屏时也要铺满底色，避免底部露透明缝透出壁纸 */
   min-height: 100vh;
-  background: var(--nt-surface) !important;
-}
-
-/* 玻璃主题（nt.context.theme.base === "glass"）：只有列表卡片是毛玻璃。
-   html/body/#app 保持透明让壁纸透上来，卡片用 --nta-glass-bg 作底色。
-   --nta-glass-bg 默认直接引用 var(--nt-surface)：宿主 glass 主题的表面色自带 alpha，
-   卡片透明度因此和系统毛玻璃一致，主题透明度档位变化时会自动跟着变。 */
-html.nta-glass,
-html.nta-glass body,
-html.nta-glass #app {
-  background: transparent !important;
 }
 
 .page {
@@ -64,21 +56,15 @@ html.nta-glass #app {
   margin: 0 auto;
 }
 
-/* 筛选 + 列表整体是一个圆角矩形卡片。非玻璃主题用各自主题的容器色当卡片底色，
-   玻璃主题则用 var(--nt-surface) 自带的透明度 + 模糊，和宿主毛玻璃一致。 */
+/* 筛选 + 列表整体是一个圆角矩形卡片：底色/边/磨砂/圆角全部取宿主公共变量，
+   和软件自己的分组卡片（含玻璃主题）完全一致。 */
 .nta-listcard {
-  border-radius: 18px;
+  border-radius: var(--nta-radius-card);
   padding: 2px 10px 8px;
-  background: var(--nt-surface-container);
-  box-shadow: 0 1px 2px var(--nta-shadow-1);
-}
-html.nta-glass .nta-listcard {
-  /* --nta-glass-percent 由 applyTheme() 从系统玻璃参数算出；颜色仍取主题表面色，
-     带 alpha 才看得见毛玻璃，模糊半径也跟随系统设置。 */
-  background: color-mix(in srgb, var(--nt-surface) var(--nta-glass-percent, 56%), transparent) !important;
-  -webkit-backdrop-filter: blur(var(--nta-glass-blur, 18px));
-  backdrop-filter: blur(var(--nta-glass-blur, 18px));
-  box-shadow: 0 6px 24px var(--nta-shadow-2);
+  background: var(--nta-card-bg);
+  box-shadow: var(--nta-card-edge);
+  -webkit-backdrop-filter: var(--nta-card-backdrop);
+  backdrop-filter: var(--nta-card-backdrop);
 }
 
 /* ---- tone ---- */
@@ -467,8 +453,9 @@ html.nta-glass .nta-listcard {
   padding: 44px 22px;
   text-align: center;
   color: var(--nt-text-variant);
-  border-radius: var(--nt-radius);
-  background: var(--nt-surface-container);
+  border-radius: var(--nta-radius-card);
+  background: var(--nta-card-bg);
+  box-shadow: var(--nta-card-edge);
 }
 
 .empty-ic {
@@ -819,8 +806,9 @@ html.nta-glass .nta-listcard {
 .facts {
   display: flex;
   flex-direction: column;
-  border-radius: var(--nt-radius);
-  background: var(--nt-surface-container);
+  border-radius: var(--nta-radius-card);
+  background: var(--nta-card-bg);
+  box-shadow: var(--nta-card-edge);
   overflow: hidden;
 }
 
@@ -1165,7 +1153,7 @@ textarea.input {
   right: 0;
   bottom: 0;
   z-index: 21;
-  background: var(--nt-surface);
+  background: var(--nt-surface-container, var(--nt-surface));
   border-radius: 20px 20px 0 0;
   box-shadow: 0 -6px 24px var(--nta-shadow-2);
   animation: ntfSheetUp 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1254,9 +1242,10 @@ textarea.input {
 .ntf-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .ntf-list {
   margin: 14px 12px 0;
-  border-radius: 12px;
+  border-radius: var(--nta-radius-card);
   overflow: hidden;
-  background: var(--nt-surface-container);
+  background: var(--nta-card-bg);
+  box-shadow: var(--nta-card-edge);
 }
 .ntf-row {
   display: flex;
@@ -1601,36 +1590,17 @@ textarea.input {
   border-top: 6px solid var(--nt-surface-container);
 }
 
-/* ---- 深色主题下的底部弹层 ----
-   --nt-surface 在深色主题里几乎和页面一样黑，弹层顶边和卡片边界都看不清。
-   提亮弹层一档 + 一条亮的上边缘 + 更强投影，让层级一眼可辨；
-   内部表单卡片再亮一档并补细边，分隔线也提亮。浅色主题不受影响。 */
-html.nta-dark .ntf-picker-sheet,
-html.nta-dark .ntf-form-sheet,
-html.nta-dark .ntf-wheel-sheet,
-html.nta-dark .ntf-fest-sheet,
-html.nta-dark .ntf-opt-sheet {
-  background: color-mix(in srgb, var(--nt-surface) 84%, var(--nt-text)) !important;
-  border-top: 1px solid var(--nta-dark-edge);
-  box-shadow: 0 -12px 40px var(--nta-shadow-3), 0 -1px 0 var(--nta-dark-edge-soft);
-}
-html.nta-dark .ntf-list,
-html.nta-dark .ntf-note {
-  background: color-mix(in srgb, var(--nt-surface) 70%, var(--nt-text)) !important;
-  border-color: var(--nta-dark-edge-soft);
-}
-html.nta-dark .ntf-row,
-html.nta-dark .ntf-picker-head,
-html.nta-dark .ntf-nav,
-html.nta-dark .ntf-wheel-head,
-html.nta-dark .ntf-fest-head,
-html.nta-dark .ntf-name-row,
-html.nta-dark .ntf-opt,
-html.nta-dark .ntf-fest-body .fi {
-  border-color: var(--nta-dark-edge-soft);
-}
-html.nta-dark .ntf-opt-cancel {
-  border-top-color: color-mix(in srgb, var(--nt-surface) 70%, var(--nt-text));
+/* 底部弹层的层级区分完全交给官方变量：弹层用 --nt-surface-container（比页面高一档，
+   宿主已按深浅色与四种 base 调好对比度），上边缘用官方分隔色，投影从主题文字色混出。
+   不再按 theme.dark 手动提亮，深浅/玻璃主题自动一致。 */
+.ntf-picker-sheet,
+.ntf-form-sheet,
+.ntf-wheel-sheet,
+.ntf-fest-sheet,
+.ntf-opt-sheet {
+  background: var(--nt-surface-container, var(--nt-surface)) !important;
+  border-top: 1px solid var(--nt-outline-variant);
+  box-shadow: 0 -12px 40px var(--nta-shadow-3);
 }
 
 
@@ -1646,7 +1616,7 @@ html.nta-dark .ntf-opt-cancel {
   border: none; border-radius: 10px; background: transparent; color: var(--nt-text-variant);
   cursor: pointer; transition: background .15s;
 }
-.nts-back:hover { background: var(--nta-shadow-1); }
+.nts-back:hover { background: var(--nt-press); }
 .nts-spacer { width: 40px; }
 .nts-page { animation: ntsIn .18s ease-out; }
 @keyframes ntsIn { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
@@ -1654,8 +1624,8 @@ html.nta-dark .ntf-opt-cancel {
   font-size: .8em; color: var(--nt-text-variant); margin: 18px 2px 8px; padding-left: 4px;
 }
 .nts-group {
-  background: var(--nt-surface); border-radius: 14px; overflow: hidden;
-  box-shadow: 0 0 0 1px var(--nt-outline-variant);
+  background: var(--nta-card-bg); border-radius: var(--nta-radius-card); overflow: hidden;
+  box-shadow: var(--nta-card-edge);
 }
 .nts-row {
   display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px;
