@@ -23,6 +23,8 @@ export interface Rec {
   remindDays: number;
   remindTime: string;
   pinned: boolean;
+  /** Persisted "已经 / 还有" count direction chosen by the user on this record. */
+  countUp?: boolean;
   /** Whether a to-do / calendar task is created for this day. */
   showInTodo: boolean;
   /** Birthdays whose birth year is unknown: keep only month/day, never show age or zodiac. */
@@ -94,6 +96,8 @@ function asRec(value: unknown): Rec | null {
 
   // 旧记录没有这个字段：默认按"有年份"处理，保持原有年龄显示。
   if (o.ignoreYear === true) rec.ignoreYear = true;
+  // 点击「还有 / 已经」切换后的方向，持久保存在记录里，下次进入不用再切。
+  if (o.countUp === true) rec.countUp = true;
 
   if (typeof o.taskId === "string" && o.taskId) rec.taskId = o.taskId;
   if (typeof o.lunarMonth === "number") rec.lunarMonth = o.lunarMonth;
