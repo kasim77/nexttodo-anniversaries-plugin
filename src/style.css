@@ -3,6 +3,10 @@
   font-family: var(--nt-font);
   font-size: var(--nt-font-size);
   line-height: var(--nt-line-height);
+  /* 堆叠卡片动效曲线（与示例一致） */
+  --nta-out: cubic-bezier(.22, 1, .32, 1);
+  --nta-travel: cubic-bezier(.28, .78, .16, 1);
+  --nta-spring: cubic-bezier(.18, 1.25, .32, 1);
   /* 卡片质感全部取自宿主公共变量：深浅色、四种 base、玻璃磨砂都已编码进这些值
      （见 NextTodo look()/frame.css），插件引用即可，与软件自身卡片完全一致。 */
   --nta-card-bg: var(--nt-group, var(--nt-surface-container, var(--nt-surface)));
@@ -27,14 +31,39 @@
      用 <button> 会被宿主全局 button 样式覆盖成灰白，必须用 <span>（见 .ntf-switch）。 */
   --ios-blue: var(--nt-primary);
   --row-line: var(--nt-outline-variant);
+
+  /* ---- Pilo 设计语言（源自用户提供的 Pilo UI KIT 设计稿）----
+     浅灰底 + 顶部淡紫光晕；纯白大圆角卡；近黑主文字、灰次要文字；
+     四类强调色：紫（纪念日）/ 橙（生日）/ 绿（倒计时）/ 蓝（节日）。
+     进度条 = 淡色轨道 + 类型色渐变填充 + 白色圆形把手。
+     所有颜色都从宿主 --nt-* 变量 color-mix 派生（合规 + 深浅色自适应），
+     不写死 hex；Pilo 的固定值仅在浅色主题下与设计稿一致。 */
+  --pilo-bg: var(--nt-surface-container-low, var(--nt-surface));
+  --pilo-glow: color-mix(in srgb, var(--nt-primary) 16%, transparent);
+  --pilo-card: var(--nt-surface);
+  --pilo-card-radius: 22px;
+  --pilo-ink: var(--nt-text);
+  --pilo-muted: var(--nt-text-variant);
+  --pilo-purple: var(--nt-primary);
+  --pilo-orange: var(--nt-warn);
+  --pilo-green: var(--nt-success);
+  --pilo-blue: color-mix(in srgb, var(--nt-primary) 62%, var(--nt-success));
+  --pilo-chip: color-mix(in srgb, var(--nt-text) 6%, var(--nt-surface));
+  --pilo-shadow:
+    0 2px 6px color-mix(in srgb, var(--nt-text) 5%, transparent),
+    0 10px 28px color-mix(in srgb, var(--nt-text) 4%, transparent);
+
+  /* ---- 扁平浅蓝图标块（低饱和、零固定色）----
+     --nt-primary 与 --nt-success 等量混合在 sRGB 中得低饱和蓝，
+     再与 --nt-surface 混合：浅色主题为浅蓝底、深色主题自动变深蓝底；
+     图标墨色同样由 --nt-text 与表面混色，浅色近黑柔和、深色自动反白。 */
+  --icon-blue: color-mix(in srgb, var(--nt-primary) 50%, var(--nt-success) 50%);
+  --icon-tile: color-mix(in srgb, var(--icon-blue) 24%, var(--nt-surface));
+  --icon-ink: color-mix(in srgb, var(--nt-text) 82%, var(--nt-surface));
 }
 
-/* 页面层一律透明，直接透出宿主 App 自己的页面背景——宿主已按当前主题
-   （四种 base + 深浅色）铺好底色，插件再铺一层 --nt-surface-container 反而会：
-   ① 与卡片 --nt-group 色差，在卡片外形成一圈异色矩形；
-   ② glass 下带 alpha，形成一整块白色半透明底纹盖住壁纸。
-   两种都是"多余的一层"，去掉即可，且无需插件探测主题。
-   !important 防宿主全局 CSS 覆盖。 */
+/* 页面铺底统一透明，透出宿主四种主题（含毛玻璃）的真实背景；
+   不再自行铺 Pilo 灰底 / 光晕，避免 iframe 与宿主标题区出现明显色差。 */
 html,
 body {
   background: transparent !important;
@@ -54,7 +83,35 @@ body {
 }
 
 #app {
-  padding: var(--nt-space);
+  padding: 0 var(--nt-space) var(--nt-space);
+}
+
+/* 二级弹窗（新增/编辑、设置、删除确认）打开时锁住文档滚动，
+   并阻断 touch/wheel 向宿主外层列表的滚动链。 */
+html.nta-scroll-locked,
+html.nta-scroll-locked body {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+.ntf-ov-mask {
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+.ntf-scroll,
+.ntf-fest-body,
+.nts-page {
+  overscroll-behavior: contain;
+}
+
+/* 列表内容在顶部菜单中点以上完全不可见，中点→下沿之间渐隐，
+   避免手机上滑时卡片从透明吸顶菜单背后透出。
+   mask-clip:no-clip 让最后一张卡片的阴影自然淡出，不在 .rows 下沿被硬截断。
+   遮罩由 syncListFade 直接写 .rows 的 maskImage（不写继承型 CSS 变量，避免整棵子树重算样式；
+   也不在静态 CSS 里写 transparent，防止打包压缩成 #0000 触发严格检查）。 */
+.rows {
+  padding-bottom: 8px;
+  -webkit-mask-clip: no-clip;
+  mask-clip: no-clip;
 }
 
 .page {
@@ -65,21 +122,20 @@ body {
   margin: 0 auto;
 }
 
-/* 筛选 + 列表整体是一个圆角矩形卡片：底色/边/磨砂/圆角全部取宿主公共变量，
-   和软件自己的分组卡片（含玻璃主题）完全一致。 */
+/* 列表容器：卡片背景交给每条 .nta-item，形成堆叠卡片层次 */
 .nta-listcard {
-  border-radius: var(--nta-radius-card);
-  padding: 2px 10px 8px;
-  background: var(--nta-card-bg);
-  box-shadow: var(--nta-card-edge);
-  -webkit-backdrop-filter: var(--nta-card-backdrop);
-  backdrop-filter: var(--nta-card-backdrop);
+  padding: 10px 2px 0;
+  overscroll-behavior-y: contain;
 }
 
-/* ---- tone ---- */
+/* ---- tone（Pilo 四色：紫纪念日 / 橙生日 / 绿倒计时 / 蓝节日）---- */
 
 .tone-primary {
-  --tone: var(--nt-primary);
+  --tone: var(--pilo-purple);
+}
+
+.tone-info {
+  --tone: var(--pilo-blue);
 }
 
 .tone-error {
@@ -87,47 +143,70 @@ body {
 }
 
 .tone-warn {
-  --tone: var(--nt-warn);
+  --tone: var(--pilo-orange);
 }
 
 .tone-success {
-  --tone: var(--nt-success);
+  --tone: var(--pilo-green);
 }
 
 .tone-quiet {
   --tone: var(--nt-text-variant);
 }
 
-/* ---- filter dropdown ---- */
+/* ---- filter segmented control（Pilo Analytics 顶部分段：灰胶囊轨道 + 白色选中块）---- */
 
+/* 顶部筛选菜单吸顶：top:0，外层完全透明无背景、无阴影；
+   阴影只贴着圆角胶囊本身，不形成横贯整行的灰白条带。 */
 .filterbar {
-  position: relative;
-  display: flex;
-  justify-content: center;
+  position: sticky;
+  top: 10px;
+  z-index: 8;
+  padding: 0 10px 14px;
+  background: transparent;
+  box-shadow: none;
 }
 
-.filter-trigger {
+.seg-bar {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--pilo-chip);
+  box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--nt-text) 18%, transparent);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.seg-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.seg-bar .seg-b {
+  flex: 1 1 0;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 40px;
-  padding: 0 12px;
+  justify-content: center;
+  gap: 4px;
+  min-height: 30px;
+  min-width: 48px;
+  padding: 0 10px;
   border: none;
-  border-radius: var(--nt-radius-small);
+  border-radius: 999px;
   background: transparent;
-  color: var(--nt-text);
+  color: var(--pilo-muted);
   font: inherit;
-  font-size: 0.95em;
+  font-size: 0.8em;
+  white-space: nowrap;
   cursor: pointer;
+  transition: background 0.18s, color 0.18s, box-shadow 0.18s;
 }
 
-.filter-trigger svg {
-  color: var(--nt-text-variant);
-  transition: transform 0.15s;
-}
-
-.filter-trigger[aria-expanded="true"] svg {
-  transform: rotate(180deg);
+.seg-bar .seg-b.on {
+  background: var(--pilo-card);
+  color: var(--pilo-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--nt-text) 10%, transparent);
 }
 
 .menu {
@@ -185,6 +264,38 @@ body {
 .rows {
   display: flex;
   flex-direction: column;
+  gap: 9px;
+  /* 必须允许纵向平移：pan-x 会禁掉手机端的手指上下滑动 */
+  touch-action: pan-y pinch-zoom;
+}
+
+/* 堆叠卡片：未展开的整张轻微缩小，展开的回到 1，形成明显的弹出层次（Pilo 纯白大圆角卡） */
+.nta-item {
+  position: relative;
+  border-radius: var(--pilo-card-radius);
+  background: var(--pilo-card);
+  box-shadow: var(--pilo-shadow);
+  -webkit-backdrop-filter: var(--nta-card-backdrop);
+  backdrop-filter: var(--nta-card-backdrop);
+  transform: scale(.91);
+  transform-origin: center top;
+  transition: transform .46s var(--nta-spring), box-shadow .38s, background .32s;
+  overflow: hidden;
+}
+
+.nta-item.active {
+  transform: scale(1);
+}
+
+/* FLIP 置顶上移时由 anime.js 逐帧驱动 transform，禁用 CSS 过渡避免打架 */
+.nta-item.nta-flipping {
+  transition: none !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nta-item:not(.active):hover {
+    transform: scale(.94);
+  }
 }
 
 .nta-row {
@@ -192,9 +303,8 @@ body {
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 12px 4px;
+  padding: 10px 14px;
   border: none;
-  border-bottom: 1px solid var(--nt-outline-variant);
   border-radius: 0 !important;
   box-shadow: none !important;
   background: transparent;
@@ -203,27 +313,234 @@ body {
   text-align: left;
   appearance: none;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   transition: background 0.15s;
 }
 
-.nta-row:last-child {
-  border-bottom: none;
+/* 展开后行与内衬不要悬停变色；手机点击也不出现高亮块 */
+.nta-row:hover,
+.nta-item.active .nta-row:hover {
+  background: transparent;
 }
 
-.nta-row:hover {
-  background: var(--nt-press);
+/* 行尾箭头：展开时旋转 180° */
+.row-caret {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  color: var(--nt-text-variant);
+  transition: transform .4s var(--nta-travel);
+}
+.nta-item.active .row-caret {
+  transform: rotate(180deg);
+  color: var(--tone);
 }
 
+/* 展开容器：grid-template-rows 0fr → 1fr，实现无高度硬编码的平滑弹出 */
+.nta-space {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows .48s var(--nta-travel);
+}
+.nta-item.active .nta-space {
+  grid-template-rows: 1fr;
+}
+.nta-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 弹出的小框：与卡片同色系的极淡内衬，避免展开时灰块突兀；淡入 + 缩放上移 */
+.nta-panel {
+  position: relative;
+  margin: 1px 10px 10px;
+  padding: 14px 12px 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--pilo-ink) 3%, var(--pilo-card));
+  border: 1px solid color-mix(in srgb, var(--pilo-ink) 6%, transparent);
+  text-align: center;
+  opacity: 0;
+  transform: scale(.95) translateY(-8px);
+  transition: opacity .21s, transform .38s var(--nta-out);
+}
+.nta-item.active .nta-panel {
+  opacity: 1;
+  transform: none;
+  transition: opacity .28s .05s, transform .53s var(--nta-travel);
+}
+
+/* 展开卡片右上角的置顶开关：只有「置顶」两个字 + 一个按钮，无外框 */
+.nta-ep-pin {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--pilo-muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.18s;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.nta-ep-pin-label {
+  font-size: 0.78em;
+  font-weight: 500;
+  line-height: 1;
+}
+.nta-ep-pin i {
+  position: relative;
+  display: block;
+  width: 26px;
+  height: 15px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pilo-ink) 16%, transparent);
+  transition: background 0.18s;
+}
+.nta-ep-pin i::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--pilo-card);
+  box-shadow: 0 1px 2px var(--nta-shadow-3);
+  transition: transform 0.18s;
+}
+.nta-ep-pin.on { color: var(--pilo-purple); }
+.nta-ep-pin.on i { background: var(--pilo-purple); }
+.nta-ep-pin.on i::after { transform: translateX(11px); }
+
+.nta-ep-count {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  line-height: 1;
+}
+.nta-ep-lead,
+.nta-ep-unit {
+  font-size: 0.76em;
+  color: var(--pilo-muted);
+}
+.nta-ep-count b {
+  font-size: 1.9em;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--pilo-ink);
+}
+.nta-ep-count b.nta-ep-num-up {
+  color: var(--pilo-muted);
+}
+.nta-ep-arrow {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 5px;
+  color: var(--pilo-muted);
+  opacity: 0.75;
+  cursor: pointer;
+  vertical-align: -2px;
+}
+.nta-ep-arrow:hover { opacity: 1; }
+.nta-ep-title {
+  margin-top: 7px;
+  font-size: 0.95em;
+  font-weight: 600;
+  color: var(--pilo-ink);
+}
+.nta-ep-date {
+  margin-top: 3px;
+  font-size: 0.72em;
+  color: var(--pilo-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.nta-ep-rule {
+  margin: 9px 0;
+  border-top: 1px solid color-mix(in srgb, var(--pilo-ink) 8%, transparent);
+}
+.nta-ep-facts {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 8px;
+}
+.nta-ep-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.82em;
+  color: var(--pilo-ink);
+  white-space: nowrap;
+}
+.nta-ep-fact b { font-weight: 600; }
+.nta-ep-emoji { font-size: 1.05em; line-height: 1; }
+.nta-ep-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.nta-ep-btn {
+  flex: 0 1 auto;
+  min-width: 84px;
+  min-height: 30px;
+  padding: 4px 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--pilo-card);
+  color: var(--pilo-ink);
+  font: inherit;
+  font-size: 0.72em;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--nt-text) 8%, transparent);
+}
+.nta-ep-btn:hover { background: var(--nt-surface-high); }
+.nta-ep-btn.danger { color: var(--nt-error); }
+
+@media (prefers-reduced-motion: reduce) {
+  .nta-item,
+  .row-caret,
+  .nta-space,
+  .nta-panel {
+    transition: none !important;
+  }
+  .ntf-ov-mask,
+  .ntf-picker-sheet,
+  .ntf-form-sheet,
+  .ntf-wheel-sheet,
+  .ntf-fest-sheet,
+  .ntf-opt-sheet,
+  .nts-page {
+    animation: none !important;
+  }
+}
+
+/* 扁平浅蓝图标块：低饱和浅蓝底 + 柔和墨色细线图标，深色主题自动反转为深蓝底浅色图标 */
 .badge {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: var(--nt-surface-container);
-  color: var(--tone);
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--icon-tile);
+  color: var(--icon-ink);
+}
+
+.badge svg {
+  color: var(--icon-ink);
 }
 
 .nta-row .info {
@@ -235,24 +552,34 @@ body {
 .nta-row .title {
   display: block;
   font-size: 0.96em;
-  color: var(--nt-text);
+  font-weight: 600;
+  color: var(--pilo-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.nta-row .title .pin {
-  display: inline-block;
-  margin-right: 4px;
-  vertical-align: -2px;
+/* 已置顶卡片右上角的图钉角标：Solar pin-circle，直接放置不裁剪 */
+.pin-corner {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
   color: var(--tone);
+  filter: drop-shadow(0 1px 1px var(--nta-shadow-3));
+  opacity: 0.92;
 }
 
 .nta-row .sub {
   display: block;
   margin-top: 3px;
   font-size: 0.78em;
-  color: var(--nt-text-variant);
+  color: var(--pilo-muted);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -307,153 +634,29 @@ body {
 }
 .nta-cd-lead {
   font-size: 0.78em;
-  color: var(--nt-text-variant);
+  color: var(--pilo-muted);
   margin: 0;
 }
-/* 数字大小统一，不随位数缩小；颜色只按状态分：还有=主题色，已过=中性灰 */
+/* Pilo 数字语言：近黑粗体（不随位数缩小）；已过=中性灰 */
 .nta-cd-num {
   font-size: clamp(1.4em, 6vw, 2em);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
-  color: var(--nt-primary);
+  color: var(--pilo-ink);
   margin: 0 3px;
 }
 .nta-cd-num.nta-cd-num-up {
-  color: var(--nt-text-variant);
+  color: var(--pilo-muted);
 }
 /* 天 / 今天：纯文字，不要方框 */
 .nta-cd-box {
   font-size: 0.72em;
-  color: var(--nt-text-variant);
+  color: var(--pilo-muted);
   line-height: 1;
   margin: 0;
   flex: 0 0 auto;
-}
-
-/* ---- inline expanded panel (list) ---- */
-/* 展开行右侧箭头：独特类名避免宿主覆盖 */
-.row-caret {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  color: var(--nt-text-variant);
-  transition: transform 0.18s;
-}
-.nta-row.expanded .row-caret {
-  transform: rotate(180deg);
-  color: var(--tone);
-}
-
-/* 面板：详情页缩小版，无底纹、内容相对整行居中 */
-.nta-exp {
-  max-width: 80%;
-  margin-inline: auto;
-  padding: 2px 10px 12px;
-  text-align: center;
-  border-bottom: 1px solid var(--nt-outline-variant);
-  animation: ntaExpIn 0.16s ease-out;
-}
-@keyframes ntaExpIn {
-  from { opacity: 0; transform: translateY(-5px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.nta-ep-count {
-  display: inline-flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 4px;
-  padding-top: 4px;
-  color: var(--tone);
-  line-height: 1;
-}
-.nta-ep-lead {
-  font-size: 0.76em;
-  color: var(--nt-text-variant);
-}
-/* 数字大小统一；颜色只按状态分：还有=主题色，已过=中性灰（覆盖父级 tone 类型色） */
-.nta-ep-count b {
-  font-size: 1.9em;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  color: var(--nt-primary);
-}
-.nta-ep-count b.nta-ep-num-up {
-  color: var(--nt-text-variant);
-}
-.nta-ep-unit {
-  font-size: 0.76em;
-  color: var(--nt-text-variant);
-}
-.nta-ep-arrow {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 5px;
-  color: var(--tone);
-  opacity: 0.75;
-  cursor: pointer;
-  vertical-align: -2px;
-}
-.nta-ep-arrow:hover { opacity: 1; }
-.nta-ep-title {
-  margin-top: 7px;
-  font-size: 0.95em;
-  font-weight: 600;
-  color: var(--nt-text);
-}
-.nta-ep-date {
-  margin-top: 3px;
-  font-size: 0.72em;
-  color: var(--nt-text-variant);
-  font-variant-numeric: tabular-nums;
-}
-.nta-ep-rule {
-  margin: 9px 0;
-  border-top: 1px solid var(--nt-outline-variant);
-}
-.nta-ep-facts {
-  display: flex;
-  align-items: center;
-  justify-content: space-evenly;
-  gap: 8px;
-}
-.nta-ep-fact {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.82em;
-  color: var(--nt-text);
-  white-space: nowrap;
-}
-.nta-ep-fact b { font-weight: 600; }
-.nta-ep-emoji { font-size: 1.05em; line-height: 1; }
-.nta-ep-actions {
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 10px;
-}
-.nta-ep-btn {
-  flex: 0 1 auto;
-  min-width: 84px;
-  min-height: 26px;
-  padding: 3px 10px;
-  border: 1px solid var(--nt-outline-variant);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--nt-text);
-  font: inherit;
-  font-size: 0.68em;
-  cursor: pointer;
-}
-.nta-ep-btn:hover { background: var(--nt-press); }
-.nta-ep-btn.danger { color: var(--nt-error); }
-@media (prefers-reduced-motion: reduce) {
-  .nta-exp { animation: none; }
-  .row-caret { transition: none; }
 }
 
 /* ---- empty ---- */
@@ -461,10 +664,10 @@ body {
 .empty {
   padding: 44px 22px;
   text-align: center;
-  color: var(--nt-text-variant);
-  border-radius: var(--nta-radius-card);
-  background: var(--nta-card-bg);
-  box-shadow: var(--nta-card-edge);
+  color: var(--pilo-muted);
+  border-radius: var(--pilo-card-radius);
+  background: var(--pilo-card);
+  box-shadow: var(--pilo-shadow);
 }
 
 .empty-ic {
@@ -504,19 +707,24 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 46px;
-  height: 46px;
+  width: 48px;
+  height: 48px;
   border: none;
   border-radius: 50%;
-  background: var(--nt-surface-high);
-  color: var(--nt-text);
-  box-shadow: 0 3px 12px var(--nta-shadow-3);
+  /* 扁平浅蓝圆 + 柔和墨色加号，与列表图标块同一视觉语言；下方轻阴影增加悬浮层次 */
+  background: var(--icon-tile);
+  color: var(--icon-ink);
+  box-shadow: 0 5px 12px -4px color-mix(in srgb, var(--nt-text) 22%, transparent);
   cursor: pointer;
   transition: transform 0.15s, background 0.15s;
 }
 
+.fab svg {
+  color: var(--icon-ink);
+}
+
 .fab:hover {
-  background: var(--nt-group);
+  background: color-mix(in srgb, var(--icon-blue) 30%, var(--nt-surface));
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -686,12 +894,6 @@ body {
   vertical-align: -3px;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .bday-count.just-flipped b {
-    animation: numIn 180ms ease-out;
-  }
-}
-
 .bday-facts {
   display: flex;
   align-items: center;
@@ -727,9 +929,13 @@ body {
   justify-content: center;
   width: 54px;
   height: 54px;
-  border-radius: 18px;
-  background: var(--nt-surface-container);
-  color: var(--tone);
+  border-radius: 17px;
+  background: var(--icon-tile);
+  color: var(--icon-ink);
+}
+
+.hero-badge svg {
+  color: var(--icon-ink);
 }
 
 .hero-title {
@@ -793,23 +999,6 @@ body {
   margin-top: 6px;
   font-size: 0.76em;
   color: var(--nt-text-variant);
-}
-
-@keyframes numIn {
-  from {
-    opacity: 0.35;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .flip.just-flipped b {
-    animation: numIn 180ms ease-out;
-  }
 }
 
 .facts {
@@ -1152,9 +1341,11 @@ textarea.input {
   inset: 0;
   background: transparent !important;
   z-index: 20;
+  animation: ntaMaskIn 0.24s ease-out both;
 }
 
-/* 底部面板通用 */
+/* 底部面板通用（Family Drawer 风格：36px 大圆角 + 卡片同色系实底 + 磨砂）
+   抽屉进场、高度平滑过渡与视图切换由 src/family-drawer.ts 按 Cult UI 官方参数驱动。 */
 .ntf-picker-sheet,
 .ntf-form-sheet,
 .ntf-wheel-sheet,
@@ -1164,21 +1355,40 @@ textarea.input {
   right: 0;
   bottom: 0;
   z-index: 21;
-  background: var(--nta-sheet-bg);
+  background: var(--pilo-card);
   -webkit-backdrop-filter: var(--nta-sheet-backdrop);
   backdrop-filter: var(--nta-sheet-backdrop);
-  border-radius: 20px 20px 0 0;
+  border-radius: calc(var(--pilo-card-radius) + 14px) calc(var(--pilo-card-radius) + 14px) 0 0;
   box-shadow: 0 -3px 10px var(--nta-sheet-sh-near), 0 -14px 36px var(--nta-sheet-sh-far) !important;
-  animation: ntfSheetUp 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  overflow: hidden;
+}
+/* 顶部 Pilo 拖拽把手，让弹层与列表明确分层 */
+.ntf-picker-sheet::before,
+.ntf-form-sheet::before,
+.ntf-wheel-sheet::before,
+.ntf-fest-sheet::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pilo-muted) 32%, transparent);
+  transform: translateX(-50%);
 }
 /* 滚轮面板：内容严格不外溢（旧版被宿主 CSS 撑破，年份跑到弹层上方与表单重叠）。 */
 .ntf-wheel-sheet { overflow: hidden; }
-@keyframes ntfSheetUp {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+
+/* Family Drawer 遮罩淡入；抽屉所有运动参数见 src/family-drawer.ts：
+   高度 0.27s cubic-bezier(0.25,1,0.5,1)，视图 opacity/scale(0.96→1)
+   时长 clamp(|Δh|/500, 0.15, 0.27)s，ease cubic-bezier(0.26,0.08,0.25,1) */
+@keyframes ntaMaskIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-/* 面板头部：取消 / 标题 / 保存 */
+/* 面板头部：取消 / 标题 / 保存（Pilo 胶囊按钮 + 圆润标题） */
 .ntf-picker-head,
 .ntf-nav,
 .ntf-wheel-head,
@@ -1186,39 +1396,64 @@ textarea.input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 54px;
-  padding: 0 16px;
+  min-height: 62px;
+  padding: 12px 16px 6px;
   border-bottom: 1px solid var(--row-line);
   font-size: 1em;
+}
+.ntf-picker-head { position: relative; }
+.ntf-picker-head .ttl {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
 }
 .ntf-picker-head .ttl,
 .ntf-nav .ttl,
 .ntf-fest-head .ttl {
-  font-weight: 600;
-  color: var(--nt-text);
+  font-weight: 700;
+  color: var(--pilo-ink);
+  letter-spacing: -0.01em;
 }
 .ntf-picker-head .cancel,
 .ntf-nav .cancel,
 .ntf-fest-head .cancel {
-  color: var(--nt-text-variant);
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 52px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--pilo-chip);
+  color: var(--pilo-muted);
+  font-size: 0.82em;
+  font-weight: 600;
+  cursor: pointer;
 }
 .ntf-nav .save,
 .ntf-fest-head .save {
-  color: var(--ios-blue);
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 52px;
-  text-align: right;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--pilo-purple);
+  color: var(--nt-on-primary);
+  cursor: pointer;
+  font-size: 0.82em;
   font-weight: 600;
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--pilo-purple) 28%, transparent);
 }
 
-/* 类型选择：四个扁平纯色圆圈 */
+/* 类型选择：四个 Pilo 渐变圆角图标块（图标本身不变） */
 .ntf-kinds {
   display: flex;
   align-items: flex-start;
   justify-content: space-around;
-  padding: 22px 12px 30px;
+  padding: 24px 12px 34px;
 }
 .ntf-kind {
   display: flex;
@@ -1227,67 +1462,68 @@ textarea.input {
   gap: 10px;
   border: none;
   background: transparent;
-  color: var(--nt-text);
+  color: var(--pilo-ink);
   font: inherit;
   cursor: pointer;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: 16px;
+  -webkit-tap-highlight-color: transparent;
 }
 .ntf-kind .circ {
   width: 62px;
   height: 62px;
-  border-radius: 50%;
+  border-radius: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: opacity 0.15s;
+  background: var(--icon-tile);
+  color: var(--icon-ink);
+  transition: opacity 0.15s, transform 0.15s;
 }
-.ntf-kind:active .circ { opacity: 0.7; }
-.ntf-kind .circ svg { stroke: var(--nt-on-primary); }
-.ntf-kind .circ.primary { background: var(--nt-primary); }
-.ntf-kind .circ.error { background: var(--nt-error); }
-.ntf-kind .circ.warn { background: var(--nt-warn); }
-.ntf-kind .circ.success { background: var(--nt-success); }
-.ntf-kind .lab { font-size: 0.86em; }
+.ntf-kind:active .circ { opacity: 0.82; transform: scale(0.96); }
+.ntf-kind .circ svg { stroke: var(--icon-ink); }
+.ntf-kind .lab { font-size: 0.86em; font-weight: 600; color: var(--pilo-ink); }
 
 /* iOS 设置列表表单 */
 .ntf-form-sheet { max-height: 86vh; display: flex; flex-direction: column; }
 .ntf-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .ntf-list {
-  margin: 14px 12px 0;
-  border-radius: var(--nta-radius-card);
+  margin: 14px 12px 22px;
+  border-radius: 18px;
   overflow: hidden;
-  background: var(--nta-card-bg);
-  box-shadow: var(--nta-card-edge);
+  background: var(--pilo-card);
+  box-shadow: var(--pilo-shadow);
 }
 .ntf-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 50px;
+  min-height: 52px;
   padding: 0 14px;
-  border-bottom: 1px solid var(--row-line);
+  border-bottom: 1px solid color-mix(in srgb, var(--pilo-ink) 7%, transparent);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .ntf-row:last-child { border-bottom: none; }
 .ntf-row.no-arrow { cursor: default; }
 .ntf-row .lb {
   flex: 0 0 auto;
   min-width: 76px;
-  font-size: 0.95em;
-  color: var(--nt-text);
+  font-size: 0.94em;
+  font-weight: 500;
+  color: var(--pilo-ink);
 }
 .ntf-row .val {
   flex: 1 1 auto;
   text-align: right;
-  font-size: 0.95em;
-  color: var(--nt-text);
+  font-size: 0.94em;
+  color: var(--pilo-ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ntf-row .val.hint { color: var(--nt-text-variant); opacity: 0.7; }
-.ntf-row .arrow { flex: 0 0 auto; color: var(--nt-text-variant); opacity: 0.6; }
+.ntf-row .val.hint { color: var(--pilo-muted); opacity: 0.7; }
+.ntf-row .arrow { flex: 0 0 auto; color: var(--pilo-muted); opacity: 0.65; }
 .ntf-row.no-arrow .arrow { display: none; }
 .ntf-row .cal-pill {
   flex: 0 0 auto;
@@ -1296,7 +1532,7 @@ textarea.input {
   gap: 5px;
   padding: 4px 11px;
   border-radius: 999px;
-  background: var(--ios-blue);
+  background: var(--pilo-purple);
   color: var(--nt-on-primary);
   font-size: 0.8em;
 }
@@ -1308,17 +1544,17 @@ textarea.input {
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
-/* 公历/农历分段切换（iOS segmented control）。用独特类 + !important 防宿主全局样式污染。 */
+/* 公历/农历分段切换（Pilo 胶囊分段控件）。独特类 + !important 防宿主全局样式污染。 */
 .ntf-seg {
   flex: 0 0 auto !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: 0 !important;
-  padding: 2px !important;
+  padding: 3px !important;
   margin: 0 !important;
   border: none !important;
-  border-radius: 8px !important;
-  background: var(--nt-surface-container) !important;
+  border-radius: 999px !important;
+  background: var(--pilo-chip) !important;
   box-shadow: none !important;
 }
 .ntf-seg-item {
@@ -1330,19 +1566,19 @@ textarea.input {
   padding: 3px 10px !important;
   margin: 0 !important;
   border: none !important;
-  border-radius: 6px !important;
+  border-radius: 999px !important;
   background: transparent !important;
-  color: var(--nt-text-variant) !important;
+  color: var(--pilo-muted) !important;
   font: inherit !important;
-  font-size: 0.82em !important;
+  font-size: 0.8em !important;
   line-height: 1 !important;
   cursor: pointer;
   box-shadow: none !important;
   transition: background 0.16s, color 0.16s;
 }
 .ntf-seg-item.on {
-  background: var(--ios-blue) !important;
-  color: var(--nt-on-primary) !important;
+  background: var(--pilo-card) !important;
+  color: var(--pilo-ink) !important;
   font-weight: 600 !important;
   box-shadow: 0 1px 3px var(--nta-shadow-2) !important;
 }
@@ -1352,9 +1588,9 @@ textarea.input {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 56px;
+  min-height: 58px;
   padding: 0 14px;
-  border-bottom: 1px solid var(--row-line);
+  border-bottom: 1px solid color-mix(in srgb, var(--pilo-ink) 7%, transparent);
 }
 .ntf-name {
   flex: 1 1 auto;
@@ -1362,19 +1598,23 @@ textarea.input {
   border: none;
   outline: none;
   background: transparent;
-  color: var(--nt-text);
+  color: var(--pilo-ink);
   font: inherit;
   font-size: 1.15em;
-  font-weight: 600;
+  font-weight: 700;
 }
-.ntf-name::placeholder { color: var(--nt-text-variant); opacity: 0.55; }
+.ntf-name::placeholder { color: var(--pilo-muted); opacity: 0.6; }
 .ntf-lib-btn {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--ios-blue);
-  font-size: 0.82em;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--pilo-chip);
+  color: var(--pilo-purple);
+  font-size: 0.8em;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -1393,7 +1633,7 @@ textarea.input {
   padding: 0 !important;
   border: none !important;
   border-radius: 999px !important;
-  background: var(--nt-outline-variant) !important;
+  background: var(--pilo-chip) !important;
   box-shadow: none !important;
   cursor: pointer;
   transition: background 0.18s;
@@ -1410,30 +1650,12 @@ textarea.input {
   padding: 0 !important;
   border: none !important;
   border-radius: 50% !important;
-  background: var(--nt-surface) !important;
+  background: var(--pilo-card) !important;
   box-shadow: 0 1px 2px var(--nta-shadow-3) !important;
   transition: transform 0.18s;
 }
-.ntf-switch.on { background: var(--ios-blue) !important; }
+.ntf-switch.on { background: var(--pilo-purple) !important; }
 .ntf-switch.on i { transform: translateX(20px) !important; }
-
-/* 备注输入框 */
-.ntf-note-box { margin: 14px 12px 0; }
-.ntf-note {
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 92px;
-  padding: 12px 14px;
-  border: 1px solid var(--row-line);
-  border-radius: 12px;
-  background: var(--nt-surface-container);
-  color: var(--nt-text);
-  font: inherit;
-  font-size: 0.92em;
-  line-height: 1.55;
-  resize: vertical;
-}
-.ntf-note::placeholder { color: var(--nt-text-variant); opacity: 0.6; }
 
 /* 日期滚轮：自绘转轮。列是固定高度裁剪视口，轨道用 transform 平移；
    不依赖原生 overflow 滚动（在插件 iframe 里会被宿主吃掉、把 sheet 撑破）。 */
@@ -1462,8 +1684,8 @@ textarea.input {
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-.ntf-witem.on { color: var(--ios-blue); opacity: 1; font-weight: 600; }
-.ntf-wslash { flex: 0 0 auto; padding: 0 10px; font-size: 1.15em; color: var(--nt-text); }
+.ntf-witem.on { color: var(--pilo-purple); opacity: 1; font-weight: 700; }
+.ntf-wslash { flex: 0 0 auto; padding: 0 10px; font-size: 1.15em; color: var(--pilo-ink); }
 /* 中心选中横条：明确告诉用户当前选中哪一行。 */
 .ntf-wsel {
   position: absolute;
@@ -1471,32 +1693,33 @@ textarea.input {
   right: 12px;
   top: 100px;
   height: 40px;
-  border-radius: 8px;
-  background: var(--nt-surface-container);
+  border-radius: 12px;
+  background: var(--pilo-chip);
   z-index: 0;
   pointer-events: none;
 }
 .ntf-wfade { position: absolute; left: 0; right: 0; height: 100px; z-index: 2; pointer-events: none; }
-.ntf-wfade.top { top: 0; background: linear-gradient(var(--nt-surface), transparent); }
-.ntf-wfade.bot { bottom: 0; background: linear-gradient(transparent, var(--nt-surface)); }
+.ntf-wfade.top { top: 0; background: linear-gradient(var(--pilo-card), transparent); }
+.ntf-wfade.bot { bottom: 0; background: linear-gradient(transparent, var(--pilo-card)); }
 .ntf-cal-switch {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 3px;
   border-radius: 999px;
-  background: var(--nt-surface-container);
+  background: var(--pilo-chip);
 }
 .ntf-cal-switch .ntf-pill {
   padding: 5px 14px;
   border-radius: 999px;
-  color: var(--nt-text-variant);
+  color: var(--pilo-muted);
   cursor: pointer;
-  font-size: 0.92em;
+  font-size: 0.9em;
+  font-weight: 600;
 }
-.ntf-cal-switch .ntf-pill.on { background: var(--ios-blue); color: var(--nt-on-primary); }
-.ntf-wheel-head .ntf-wheel-cancel { color: var(--nt-text); cursor: pointer; min-width: 52px; }
-.ntf-wheel-head .ntf-wheel-ok { color: var(--ios-blue); cursor: pointer; min-width: 52px; text-align: right; font-weight: 600; }
+.ntf-cal-switch .ntf-pill.on { background: var(--pilo-card); color: var(--pilo-ink); box-shadow: 0 1px 3px var(--nta-shadow-2); }
+.ntf-wheel-head .ntf-wheel-cancel { color: var(--pilo-muted); cursor: pointer; min-width: 52px; font-weight: 600; }
+.ntf-wheel-head .ntf-wheel-ok { color: var(--pilo-purple); cursor: pointer; min-width: 52px; text-align: right; font-weight: 700; }
 /* 提醒时间滚轮的中段标题（与日期滚轮的公历/农历切换占位对齐）。 */
 .ntf-wheel-head .ntf-wheel-title { color: var(--nt-text); font-weight: 600; text-align: center; }
 
@@ -1504,30 +1727,31 @@ textarea.input {
 .ntf-fest-tabs {
   display: flex;
   gap: 6px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--row-line);
+  padding: 10px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--pilo-ink) 7%, transparent);
 }
 .ntf-fest-tabs .tab {
   padding: 6px 14px;
   border-radius: 999px;
-  background: var(--nt-surface-container);
-  color: var(--nt-text-variant);
+  background: var(--pilo-chip);
+  color: var(--pilo-muted);
   font-size: 0.86em;
+  font-weight: 600;
   cursor: pointer;
 }
-.ntf-fest-tabs .tab.on { background: var(--ios-blue); color: var(--nt-on-primary); }
+.ntf-fest-tabs .tab.on { background: var(--pilo-purple); color: var(--nt-on-primary); }
 .ntf-fest-body { max-height: 52vh; overflow-y: auto; padding: 6px 0 16px; }
 .ntf-fest-body .fi {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 46px;
+  min-height: 48px;
   padding: 0 16px;
-  border-bottom: 1px solid var(--row-line);
+  border-bottom: 1px solid color-mix(in srgb, var(--pilo-ink) 7%, transparent);
   cursor: pointer;
 }
-.ntf-fest-body .fi .nm { flex: 1 1 auto; color: var(--nt-text); font-size: 0.95em; }
-.ntf-fest-body .fi .dt { color: var(--nt-text-variant); font-size: 0.82em; }
+.ntf-fest-body .fi .nm { flex: 1 1 auto; color: var(--pilo-ink); font-size: 0.95em; }
+.ntf-fest-body .fi .dt { color: var(--pilo-muted); font-size: 0.82em; }
 .ntf-fest-body .fi .chk {
   flex: 0 0 auto;
   width: 20px;
@@ -1540,7 +1764,7 @@ textarea.input {
   color: var(--nt-on-primary);
   font-size: 0.8em;
 }
-.ntf-fest-body .fi .chk.on { background: var(--ios-blue); border-color: var(--ios-blue); }
+.ntf-fest-body .fi .chk.on { background: var(--pilo-purple); border-color: var(--pilo-purple); }
 
 /* 滚轮里的"忽略年份"开关行（仅生日） */
 .ntf-ig-row {
@@ -1553,27 +1777,26 @@ textarea.input {
 }
 .ntf-ig-row .ntf-ig-lb { flex: 0 0 auto !important; font-size: 0.9em !important; color: var(--nt-text-variant) !important; }
 
-/* 提醒 / 重复的选项弹层（iOS Action Sheet）。z-index 高于表单与日期滚轮，盖在最上层。 */
+/* 提醒 / 重复的选项弹层（Pilo 圆角浮层）。z-index 高于表单与日期滚轮，盖在最上层。 */
 .ntf-opt-sheet {
   position: fixed;
   left: 12px;
   right: 12px;
   bottom: 12px;
   z-index: 30;
-  background: var(--nt-surface);
-  border-radius: 16px;
+  background: var(--pilo-card);
+  border-radius: calc(var(--pilo-card-radius) + 14px);
   box-shadow: 0 -3px 10px var(--nta-sheet-sh-near), 0 -14px 36px var(--nta-sheet-sh-far) !important;
-  animation: ntfSheetUp 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
   overflow: hidden;
 }
 .ntf-opt-head {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 46px;
-  border-bottom: 1px solid var(--row-line);
+  min-height: 48px;
+  border-bottom: 1px solid color-mix(in srgb, var(--pilo-ink) 7%, transparent);
 }
-.ntf-opt-head .ttl { font-size: 0.9em; font-weight: 600; color: var(--nt-text-variant); }
+.ntf-opt-head .ttl { font-size: 0.92em; font-weight: 700; color: var(--pilo-ink); }
 .ntf-opt-list { padding: 4px 0; }
 .ntf-opt {
   display: flex;
@@ -1582,41 +1805,38 @@ textarea.input {
   gap: 12px;
   min-height: 52px;
   padding: 0 18px;
-  color: var(--nt-text);
+  color: var(--pilo-ink);
   font-size: 1em;
   cursor: pointer;
-  border-bottom: 1px solid var(--row-line);
+  -webkit-tap-highlight-color: transparent;
+  border-bottom: 1px solid color-mix(in srgb, var(--pilo-ink) 7%, transparent);
 }
 .ntf-opt:last-child { border-bottom: none; }
 .ntf-opt .on-mark,
-.ntf-opt svg { color: var(--ios-blue); flex: 0 0 auto; }
-.ntf-opt.on { color: var(--ios-blue); font-weight: 600; }
+.ntf-opt svg { color: var(--pilo-purple); flex: 0 0 auto; }
+.ntf-opt.on { color: var(--pilo-purple); font-weight: 600; }
 .ntf-opt-cancel {
-  min-height: 50px;
+  min-height: 52px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--ios-blue);
-  font-size: 1em;
+  color: var(--pilo-muted);
+  font-size: 0.95em;
   font-weight: 600;
   cursor: pointer;
-  border-top: 6px solid var(--nt-surface-container);
+  border-top: 6px solid var(--pilo-chip);
 }
 
-/* 浮层（新增/修改/日期滚轮/节日库/选项）必须用实色且模糊后方内容：
-   glass 主题下 --nt-surface-container 带 alpha，若不模糊，背后的列表文字会清晰透出，
-   导致表单看不清（真机反馈）。改用比卡片高一档的 --nt-surface-high + 磨砂，
-   surface-high 在不透明主题下是实色、glass 下由宿主调好对比度，无需插件探测主题。 */
+/* 浮层统一覆写：实色 Pilo 卡片底 + 磨砂后方内容（glass 主题下文字依然清晰） */
 .ntf-picker-sheet,
 .ntf-form-sheet,
 .ntf-wheel-sheet,
 .ntf-fest-sheet,
 .ntf-opt-sheet {
-  background: var(--nta-sheet-bg) !important;
+  background: var(--pilo-card) !important;
   -webkit-backdrop-filter: var(--nta-sheet-backdrop);
   backdrop-filter: var(--nta-sheet-backdrop);
-  border-top: 1px solid var(--nt-outline-variant);
-  /* 抬升阴影：浅色主题深、深色主题浅（由 --nt-text 混色决定），与列表层拉开层级 */
+  border-top: 1px solid color-mix(in srgb, var(--pilo-ink) 7%, transparent);
   box-shadow: 0 -3px 10px var(--nta-sheet-sh-near), 0 -14px 36px var(--nta-sheet-sh-far) !important;
 }
 
@@ -1635,8 +1855,8 @@ textarea.input {
 }
 .nts-back:hover { background: var(--nt-press); }
 .nts-spacer { width: 40px; }
-.nts-page { animation: ntsIn .18s ease-out; }
-@keyframes ntsIn { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+/* 设置页视图切换由 fdViewIn 驱动（Family Drawer 参数），不再横向滑入 */
+.nts-page { transform-origin: center top; }
 .nts-group-title {
   font-size: .8em; color: var(--nt-text-variant); margin: 18px 2px 8px; padding-left: 4px;
 }
@@ -1678,3 +1898,72 @@ textarea.input {
   font-size: .8em; line-height: 1.6;
 }
 .nts-info b { font-weight: 600; }
+
+/* 删除确认：0.95 → 1 放大，180ms（≤200ms），与宿主系统对话框形态一致 */
+.nta-confirm-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+/* 透明拦截层：不压暗列表、不接受点击动作，仅阻断对底层列表的点击与滑动 */
+.nta-confirm-mask {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.nta-confirm-card {
+  position: relative;
+  width: min(300px, 100%);
+  padding: 22px 20px 14px;
+  border: 1px solid color-mix(in srgb, var(--nt-text) 8%, transparent);
+  border-radius: 18px;
+  background: var(--nt-surface-high, var(--nt-surface));
+  -webkit-backdrop-filter: var(--nta-sheet-backdrop);
+  backdrop-filter: var(--nta-sheet-backdrop);
+  box-shadow: 0 14px 40px var(--nta-shadow-3), 0 3px 10px var(--nta-shadow-2);
+  text-align: center;
+  animation: ntaConfirmIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes ntaConfirmIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+.nta-confirm-msg {
+  margin: 0 0 18px;
+  font-size: 0.92em;
+  line-height: 1.5;
+  color: var(--nt-text);
+}
+.nta-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+.nta-confirm-actions span {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  border-radius: 11px;
+  font-size: 0.92em;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.nta-confirm-cancel {
+  background: color-mix(in srgb, var(--nt-text) 7%, transparent);
+  color: var(--nt-text-variant);
+}
+.nta-confirm-ok {
+  background: var(--nt-error);
+  color: var(--nt-on-primary, var(--nt-surface));
+}
+@media (prefers-reduced-motion: reduce) {
+  .nta-confirm-card {
+    animation: none !important;
+  }
+}
