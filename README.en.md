@@ -1,4 +1,8 @@
-Keep birthdays, anniversaries, countdowns and festivals on one page, soonest first, with the days left in plain sight.
+Anniversaries (Minimal): Birthdays, anniversaries, countdowns and festivals on your calendar, solar or lunar.
+
+![Anniversaries plugin preview](assets/preview.png)
+
+Sorted by soonest, with the days left in plain sight.
 
 Solar or lunar — the lunar side skips leap months on its own. Birthdays come with age, zodiac and constellation. Every entry also appears on NextTodo's calendar with a character in front of its title, so a glance tells them apart. All tasks are filed into one Anniversaries folder instead of cluttering the root.
 
@@ -73,3 +77,15 @@ npm run build   # makes dist/plugin.zip
 npm run check -- --strict
 npm test        # lunar, date arithmetic, folder filing and start-date tests
 ```
+
+## What's new
+
+### 2.22.0
+
+- Renamed to "Anniversaries (Minimal)" with a shorter description.
+- Removed scroll damping and softened top/bottom spring bounce; the top bar stays completely still.
+- Reworked pinning: an inline "Pin" switch plus a slanted pin badge on the card corner; pinning and unpinning share a collapse → move → expand animation, with multiple pins ordered by soonest date.
+- Pin state stays in sync with the "in / since" toggle and survives edits and reloads.
+- Removed the note text box from all four forms; festivals now use a clean outlined star.
+- Delete confirmation drops the dimming overlay for card shadow, and only Cancel / Delete dismiss it.
+- Bottom sheets follow the Family Drawer animation, lock list scrolling while open, and the + button jumps straight to the selected category's form.
