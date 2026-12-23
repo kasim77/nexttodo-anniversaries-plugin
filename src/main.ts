@@ -1,4 +1,5 @@
 import "./style.css";
+import { animate } from "animejs";
 import type { Rec, Settings } from "./model";
 import {
   loadRecords,
@@ -26,6 +27,8 @@ import {
   weekdayName,
   ymd,
 } from "./lunar";
+import { fdAnimate, fdExit, fdMeasure, fdReduced, fdViewIn } from "./family-drawer";
+import { SOLAR_PIN_PATH } from "./solar-pin";
 
 const root = document.querySelector<HTMLElement>("#app");
 if (!root) throw new Error("no app");
@@ -38,7 +41,8 @@ const t = (cn: string, en: string): string => (zh() ? cn : en);
 
 /* 主题完全由宿主注入的 --nt-* 公共变量驱动：深浅色、四种 base、玻璃磨砂都已编码进变量值
    （见 NextTodo 的 look()/frame.css：--nt-group、--nt-card-edge、--nt-card-backdrop 等），
-   插件只引用即可，无需自己探测 theme.base 或读取玻璃参数。 */
+   插件只引用即可，不探测 theme.base。页面铺底统一透明、浮层用实色+磨砂，均由 CSS 变量完成，
+   无需 JS 参与主题判断。 */
 
 interface KindMeta {
   id: Rec["kind"];
@@ -49,25 +53,33 @@ interface KindMeta {
 }
 
 const META: KindMeta[] = [
-  { id: "countdown", zh: "倒计时", en: "Countdown", tone: "primary", icon: "hourglass" },
-  { id: "anniversary", zh: "纪念日", en: "Anniversary", tone: "error", icon: "heart" },
+  { id: "countdown", zh: "倒计时", en: "Countdown", tone: "success", icon: "hourglass" },
+  { id: "anniversary", zh: "纪念日", en: "Anniversary", tone: "primary", icon: "heart" },
   { id: "birthday", zh: "生日", en: "Birthday", tone: "warn", icon: "cake" },
-  { id: "festival", zh: "节日", en: "Festival", tone: "success", icon: "star" },
+  { id: "festival", zh: "节日", en: "Festival", tone: "info", icon: "star" },
 ];
 
 const metaOf = (kind: Rec["kind"]): KindMeta => META.find((m) => m.id === kind) ?? META[0];
 
+/**
+ * 图标规范对齐 Docket To-Do List UI Kit 的 Style Guide：
+ * 24×24 网格、单色细线描边（1.75px）、圆角端点与连接、无填充，
+ * 颜色一律 currentColor 跟随宿主主题变量。
+ */
 const PATHS: Record<string, string> = {
-  hourglass: "M7 3h10M7 21h10M8 3v3.4c0 1.6 1.2 2.9 2.6 3.7l1.4.8 1.4-.8C14.8 9.3 16 8 16 6.4V3M8 21v-3.4c0-1.6 1.2-2.9 2.6-3.7l1.4-.8 1.4.8c1.4.8 2.6 2.1 2.6 3.7V21",
-  heart: "M12 20.2S4.8 15.6 4.8 10.6A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.2 3.2c0 5-7.2 9.6-7.2 9.6z",
-  cake: "M4.5 21h15M6 21v-6.2a1.8 1.8 0 0 1 1.8-1.8h8.4a1.8 1.8 0 0 1 1.8 1.8V21M12 13V9.4M12 7.2v-.6M9.2 10.6V9.2M14.8 10.6V9.2",
-  star: "M12 3.6l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z",
+  // 倒计时：Docket 的 clock（圆 + 指针）替代沙漏
+  hourglass: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.5V12l3 2",
+  // 纪念日：克制的细线心形
+  heart: "M12 20.2S4.5 15.6 4.5 10.7a4.2 4.2 0 0 1 7.5-2.6 4.2 4.2 0 0 1 7.5 2.6c0 4.9-7.5 9.5-7.5 9.5z",
+  // 生日：简洁蛋糕轮廓
+  cake: "M4.5 20.5h15M6 20.5v-6a1.7 1.7 0 0 1 1.7-1.7h8.6a1.7 1.7 0 0 1 1.7 1.7v6M12 12.8V9.5M12 7.4v-.4M9.2 10.4V9M14.8 10.4V9",
+  // 节日：与其余分类一致的细线五角星
+  star: "M12 2.8l2.23 6.13 6.52.23-5.14 4.01 1.61 6.27L12 15.8l-5.22 3.64 1.61-6.27-5.14-4.01 6.52-.23z",
   sprout: "M12 21v-8M12 13.2C12 10 9.8 8 6.8 8c0 3.2 2.2 5.2 5.2 5.2zM12 13.2c0-3.2 2.2-5.2 5.2-5.2 0 3.2-2.2 5.2-5.2 5.2z",
   plus: "M12 5v14M5 12h14",
   back: "M15 5l-7 7 7 7",
   trash: "M5 7h14M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M6.5 7l.8 12.1A1.5 1.5 0 0 0 8.8 20.5h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7",
   edit: "M4.5 19.5h3.2L18 9.2a1.6 1.6 0 0 0 0-2.3l-.9-.9a1.6 1.6 0 0 0-2.3 0L4.5 16.3z",
-  pin: "M9.5 3h5l-.8 5.6 3.3 3.3v1.1h-4.5V20l-1.2 1.2L10 20v-7H5.5v-1.1l3.3-3.3z",
   swap: "M4 9h15l-3-3M20 15H5l3 3",
   chevron: "M6 9l6 6 6-6",
   check: "M5 12.5l4.4 4.4L19 7.2",
@@ -80,8 +92,13 @@ function icon(name: string, size = 20): string {
   if (name === "more") {
     return `<svg ${box} fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>`;
   }
-  const d = PATHS[name] ?? PATHS["star"];
-  return `<svg ${box} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  // Solar pin-circle（Solar Icon Set by 480 Design, CC BY 4.0）：
+  // 圆环 + 实心斜图钉，图钉几何为原 pin 路径的 translate(6.5 5.5) scale(0.5)，无需额外裁剪
+  if (name === "pin") {
+    return `<svg ${box} fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"/><path d="${SOLAR_PIN_PATH}" fill="currentColor" transform="translate(6.5 5.5) scale(0.5)"/></svg>`;
+  }
+  const d = PATHS[name] ?? PATHS["heart"];
+  return `<svg ${box} fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 }
 
 /** 生肖 / 星座 emoji，与图标对照原型同一套。 */
@@ -113,20 +130,20 @@ let settings: Settings = { startDays: 0, showCount: true };
 let settingsDraft: Settings = { startDays: 0, showCount: true };
 let currentId: string | null = null;
 let countingUp = false;
-let justFlipped = false;
+/** 列表页底部弹出小框的那一条（手风琴，同时只开一条）。 */
+let expandedId: string | null = null;
+/** 置顶/取消置顶三段动画（收起 → 移动 → 展开）进行中，避免重复点击打断。 */
+let pinAnimating = false;
 let filterOpen = false;
 let moreOpen = false;
 let draft: Rec | null = null;
-/** 列表页就地展开的那一条（手风琴，同时只开一条）。 */
-let expandedId: string | null = null;
-/** 展开面板内每条独立的「还有 / 已过」翻转状态。 */
-const flippedIds = new Set<string>();
-
 /* ---- 新增/编辑表单的弹层状态 ---- */
 /** 表单阶段：先选类型，再进表单；编辑时直接进入 form。 */
 let formStage: "picker" | "form" = "picker";
 /** 正在编辑的是新建还是编辑（决定取消时回退位置）。 */
 let formIsNew = true;
+/** 从已选分类直接进入表单（跳过类型选择弹层），取消时直接回列表。 */
+let formSkipPicker = false;
 /** 滚轮日期弹层是否打开。 */
 let dateOpen = false;
 /** 提醒时间的时/分滚轮弹层是否打开（复用日期滚轮的拖拽机制，避免原生 time picker 在桌面 WebView 里定位错乱）。 */
@@ -152,9 +169,6 @@ interface WheelDrag {
   pointerId: number;
 }
 let wheelDrag: WheelDrag | null = null;
-/** 表单/子弹层的滑入动画只在首次打开时播放，交互重建时不播（消除「闪一下重新冒出来」）。 */
-let formAnim = false;
-let subSheetAnim = false;
 /** 提醒 / 重复的底部选项弹层。 */
 let optOpen: "remind" | "repeat" | null = null;
 /** 节日库弹层是否打开。 */
@@ -163,13 +177,6 @@ let festCat = "传统";
 const festChecked = new Set<string>();
 
 /* ---------- dates ---------- */
-
-function fmtDate(dateStr: string): string {
-  const d = parseYmd(dateStr);
-  if (!d) return dateStr;
-  if (zh()) return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
-  return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
-}
 
 /** Days from today to the next time it comes round; negative once it is behind us. */
 function daysAhead(rec: Rec): number | null {
@@ -207,33 +214,47 @@ function rowDate(rec: Rec): string {
   return nextDate(rec, today()) ?? rec.date;
 }
 
-/** `2026/12/31（冬月廿三）` — solar date with the lunar date in parentheses. */
+/**
+ * 按记录本身选择的历法显示日期：农历记录只显示农历，公历记录只显示公历。
+ * 不再把另一种历法塞进括号，避免「记录的是农历却先显示公历」。
+ */
+function primaryDateText(rec: Rec, dateStr: string, hideYear = false): string {
+  if (rec.calendar === "lunar") {
+    if (rec.lunarMonth && rec.lunarDay) {
+      return `${lunarMonthName(rec.lunarMonth)}${lunarDayName(rec.lunarDay)}`;
+    }
+    const l = toLunar(dateStr);
+    return l ? lunarText(l) : dateStr;
+  }
+  return hideYear ? monthDayText(dateStr) : slashDate(dateStr);
+}
+
+/** 列表行副标题：按记录历法显示下一次发生的日期。 */
 function subtitleOf(rec: Rec): string {
-  const date = rowDate(rec);
-  const solar = rec.kind === "birthday" && rec.ignoreYear ? monthDayText(date) : slashDate(date);
-  const lunar = toLunar(date);
-  return lunar ? `${solar}（${lunarText(lunar)}）` : solar;
+  return primaryDateText(rec, rowDate(rec), rec.kind === "birthday" && rec.ignoreYear);
 }
 
 /**
- * 已满周年数（按今天算，和展开面板一致）。区别于日历标题按"到期那天"算：
- * 列表行显示的是"到今天已经过了几周年"，例如"结婚 7 周年"。
+ * 下一次即将到的周年数（按即将到来的纪念日日期算，与详情页横线中间一致）。
+ * 例如 2019-03-22 在 2026-12-23 → 下一次 2027-03-22 为 8 周年。
  * 起始日在未来（还没到）或不足一年时不显示。农历纪念日按农历算。
  */
-function yearsElapsed(rec: Rec): number | null {
+function upcomingYears(rec: Rec): number | null {
   if (rec.kind !== "anniversary") return null;
   const base = parseYmd(rec.date);
   if (!base) return null;
   const now = today();
   if (daysBetween(base, now) <= 0) return null;
-  const years = rec.calendar === "lunar" ? lunarAge(rec.date, now) : solarAge(rec.date, now);
+  const on = parseYmd(nextDate(rec, now) ?? "");
+  if (!on) return null;
+  const years = rec.calendar === "lunar" ? lunarAge(rec.date, on) : solarAge(rec.date, on);
   return years !== null && years > 0 ? years : null;
 }
 
-/** Birthday rows carry the age they will turn on the upcoming birthday; anniversaries carry elapsed years. */
+/** Birthday rows carry the age they will turn on the upcoming birthday; anniversaries carry the upcoming anniversary year. */
 function titleOf(rec: Rec): string {
   if (rec.kind === "anniversary") {
-    const years = yearsElapsed(rec);
+    const years = upcomingYears(rec);
     return years !== null ? `${rec.title} ${years}${t("周年", "th anniversary")}` : rec.title;
   }
   if (rec.kind !== "birthday") return rec.title;
@@ -261,67 +282,93 @@ function starEmojiOf(dateStr: string): { text: string; emoji: string } {
   return { text, emoji: STAR_EMOJI[cn] ?? "" };
 }
 
-/* ---------- inline expanded panel (list) ---------- */
+/* ---------- list ---------- */
 
-/** 列表行就地展开的详情面板：详情页缩小版，倒计时 → 标题 → 日期 → 横线 → 事实 → 横线 → 编辑/删除。 */
-function expandedPanelOf(rec: Rec): string {
-  const meta = metaOf(rec.kind);
-  const days = daysAhead(rec);
-  const base = parseYmd(rec.date);
+/**
+ * 列表行下方弹出的小框（手风琴展开内容）：倒计时 + 标题 + 日期 + 事实行 + 编辑/删除。
+ * 与详情页同口径：纪念日显示「下一次即将到的周年」，生日显示年龄/生肖/星座。
+ * 类名统一用 nta-ep-* 独特前缀，避免宿主全局 CSS 覆盖。
+ */
+/** 展开小框的大号倒计时内容（供初次渲染与「还有/已经」就地同步共用）。 */
+function panelCountHtml(rec: Rec): string {
   const now = today();
+  const base = parseYmd(rec.date);
+  const next = nextDate(rec, now);
+  const nextD = next ? parseYmd(next) : null;
+  const ahead = nextD ? daysBetween(now, nextD) : null;
   const since = base ? daysBetween(base, now) : 0;
   const canFlip = since > 0;
-  const flipped = canFlip && flippedIds.has(rec.id);
+  const flipped = canFlip && rec.countUp === true;
 
-  const big = flipped ? since : days === null ? 0 : Math.abs(days);
+  const big = flipped ? since : Math.abs(ahead ?? 0);
   const lead = flipped
-    ? t("已过", "ago")
-    : days === 0
-      ? ""
-      : days !== null && days < 0
-        ? t("已过", "ago")
-        : t("还有", "in");
+    ? t("已经", "since")
+    : ahead !== null && ahead < 0
+      ? t("已过", "ago")
+      : t("还有", "in");
   const arrow = canFlip
     ? `<span class="nta-ep-arrow" data-act="flip" data-id="${esc(rec.id)}" role="button" aria-label="${t("切换正计时与倒计时", "Toggle count up / down")}">${icon("swap", 16)}</span>`
     : "";
-  // 数字大小统一，不随位数缩小；颜色只按状态分：已过=中性灰，还有=主题色。
-  const upClass = lead === t("已过", "ago") ? " nta-ep-num-up" : "";
-  const count = days === 0 && !flipped
+  const upClass = lead === t("已过", "ago") || lead === t("已经", "since") ? " nta-ep-num-up" : "";
+  return ahead === 0 && !flipped
     ? `<b>${t("今天", "Today")}</b>${arrow}`
     : `<span class="nta-ep-lead">${lead}</span><b class="${upClass.trim()}">${big}</b><span class="nta-ep-unit">${t("天", "days")}</span>${arrow}`;
+}
 
-  // 面板日期沿用详情页顶部那行：生日 = 出生日期（公历 星期（农历）），其他 = 公历 · 星期 · 农历
-  const lunar = toLunar(rec.date);
-  const lunarStr = lunar ? lunarText(lunar) : "";
-  const panelDate = rec.kind === "birthday"
-    ? `${rec.ignoreYear ? monthDayText(rec.date) : slashDate(rec.date)} ${weekdayName(rec.date, zh())}${lunarStr ? `（${lunarStr}）` : ""}`
-    : `${slashDate(rec.date)} · ${weekdayName(rec.date, zh())}${lunarStr ? ` · ${t("农历", "Lunar ")}${lunarStr}` : ""}`;
+/** 列表行与展开小框共用同一份 rec 状态：置顶标记与「还有/已经」切换就地同步，
+    不替换整个 .nta-panel，避免打断它的展开/收起过渡。 */
+function syncItemState(rec: Rec): void {
+  const item = app.querySelector<HTMLElement>(`.nta-item[data-id="${CSS.escape(rec.id)}"]`);
+  if (!item) return;
+  const cd = item.querySelector<HTMLElement>(".nta-cd");
+  if (cd) cd.innerHTML = rowCountOf(rec, daysAhead(rec));
+  const count = item.querySelector<HTMLElement>(".nta-ep-count");
+  if (count) count.innerHTML = panelCountHtml(rec);
+  const pin = item.querySelector<HTMLElement>(".nta-ep-pin");
+  if (pin) {
+    pin.classList.toggle("on", rec.pinned);
+    pin.setAttribute("aria-checked", String(rec.pinned));
+  }
+  const badge = item.querySelector<HTMLElement>(".pin-corner");
+  if (rec.pinned && !badge) {
+    item.querySelector<HTMLElement>(".nta-row")?.insertAdjacentHTML(
+      "beforeend",
+      `<span class="pin-corner" aria-label="${t("已置顶", "Pinned")}">${icon("pin", 20)}</span>`,
+    );
+  } else if (!rec.pinned && badge) {
+    badge.remove();
+  }
+}
 
-  // 纪念日周年数：与列表行共用 yearsElapsed，保证展开前后数字一致（农历也按农历算）。
-  const years = yearsElapsed(rec);
-  const panelTitle = years !== null
-    ? `${rec.title}（${years}${t("周年", "yr")}）`
-    : rec.title;
+function expandedPanelOf(rec: Rec): string {
+  const meta = metaOf(rec.kind);
+  const now = today();
+  const next = nextDate(rec, now);
+  const nextD = next ? parseYmd(next) : null;
+  const count = panelCountHtml(rec);
+  const panelDate = `${primaryDateText(rec, rec.date, rec.kind === "birthday" && rec.ignoreYear)} ${weekdayName(rec.date, zh())}`;
 
-  // 只有生日保留「年龄 / 生肖 / 星座」这一行；纪念日 / 倒计时 / 节日的农历·星期行与上方日期行重复，去掉。
-  // 忽略出生年时整行都不显示，与纪念日等类型一致。
   const facts: string[] = [];
   if (rec.kind === "birthday" && !rec.ignoreYear) {
-    const on = parseYmd(rowDate(rec)) ?? now;
-    const age = rec.calendar === "lunar" ? lunarAge(rec.date, on) : solarAge(rec.date, on);
+    const ageOn = nextD ?? now;
+    const age = rec.calendar === "lunar" ? lunarAge(rec.date, ageOn) : solarAge(rec.date, ageOn);
     if (age !== null && age >= 0) facts.push(`<span class="nta-ep-fact"><b>${age}${t("岁", "")}</b></span>`);
     const zodiac = zodiacEmojiOf(rec.date);
     if (zodiac.text) facts.push(`<span class="nta-ep-fact"><span class="nta-ep-emoji">${zodiac.emoji}</span>${esc(zodiac.text)}</span>`);
     const star = starEmojiOf(rec.date);
     if (star.text) facts.push(`<span class="nta-ep-fact"><span class="nta-ep-emoji">${star.emoji}</span>${esc(star.text)}</span>`);
+  } else if (rec.kind === "anniversary") {
+    const years = upcomingYears(rec);
+    if (years !== null) facts.push(`<span class="nta-ep-fact"><b>${years} ${t("周年", "years")}</b></span>`);
   }
   const factsHtml = facts.length
     ? `<div class="nta-ep-rule"></div><div class="nta-ep-facts">${facts.join("")}</div><div class="nta-ep-rule"></div>`
     : `<div class="nta-ep-rule"></div>`;
 
-  return `<div class="nta-exp tone-${meta.tone}" data-panel="${esc(rec.id)}">
+  return `<div class="nta-panel tone-${meta.tone}" data-panel="${esc(rec.id)}">
+  <span class="nta-ep-pin${rec.pinned ? " on" : ""}" data-act="pin" data-id="${esc(rec.id)}" role="switch" aria-checked="${rec.pinned}" aria-label="${t("置顶", "Pin to top")}" title="${t("置顶", "Pin to top")}"><span class="nta-ep-pin-label">${t("置顶", "Pin")}</span><i></i></span>
   <div class="nta-ep-count">${count}</div>
-  <div class="nta-ep-title">${esc(panelTitle)}</div>
+  <div class="nta-ep-title">${esc(rec.title)}</div>
   <div class="nta-ep-date">${esc(panelDate)}</div>
   ${factsHtml}
   <div class="nta-ep-actions">
@@ -331,7 +378,33 @@ function expandedPanelOf(rec: Rec): string {
 </div>`;
 }
 
-/* ---------- list ---------- */
+/** 列表行右侧天数块（「还有 / 已经 / 已过 + 数字 + 天」）。与展开小框共用 rec.countUp。 */
+function rowCountOf(rec: Rec, days: number | null): string {
+  const base = parseYmd(rec.date);
+  const since = base ? daysBetween(base, today()) : 0;
+  const flipped = since > 0 && rec.countUp === true;
+  const numText = days === null
+    ? "—"
+    : days === 0
+      ? t("今天", "Today")
+      : String(flipped ? since : Math.abs(days));
+  const lead = flipped
+    ? t("已经", "since")
+    : days === null
+      ? ""
+      : days === 0
+        ? ""
+        : days > 0
+          ? t("还有", "in")
+          : t("已过", "ago");
+  const upClass = lead === t("已过", "ago") || lead === t("已经", "since") ? " nta-cd-num-up" : "";
+  // 用独特类名 nta-cd-* 而非通用类名 .count/.lead/.num/.unit：
+  // 宿主 App 全局 CSS 会给通用类名注入 justify-content:space-between 把三段推散，
+  // margin/gap 的 !important 都压不住 space-between。独特类名宿主选择器匹配不到，从根本免疫。
+  return days === 0
+    ? `<span class="nta-cd-box">${t("今天", "Today")}</span>`
+    : `<span class="nta-cd-lead">${lead}</span><span class="nta-cd-num${upClass}">${numText}</span><span class="nta-cd-box">${t("天", "days")}</span>`;
+}
 
 function renderList(): void {
   const shown = filter ? records.filter((r) => r.kind === filter) : records.slice();
@@ -349,61 +422,39 @@ function renderList(): void {
   });
 
   const allLabel = t("全部", "All");
-  const currentLabel = filter ? t(metaOf(filter).zh, metaOf(filter).en) : allLabel;
 
   const filters: Array<{ id: Rec["kind"] | ""; label: string }> = [
     { id: "", label: allLabel },
     ...META.map((m) => ({ id: m.id as Rec["kind"], label: t(m.zh, m.en) })),
   ];
-  const menuItems = filters
+  // Pilo 分段控件：灰胶囊轨道 + 白色选中块，替代旧下拉菜单。
+  const segHtml = filters
     .map((f) => {
-      const count = f.id ? records.filter((r) => r.kind === f.id).length : records.length;
       const on = (f.id || null) === filter;
-      return `<button class="menu-item${on ? " on" : ""}" data-act="filter" data-val="${f.id}"><span>${f.label}</span><b>${count}</b>${on ? icon("check", 15) : ""}</button>`;
+      return `<button class="seg-b${on ? " on" : ""}" role="tab" aria-selected="${on}" data-act="filter" data-val="${f.id}">${f.label}</button>`;
     })
     .join("");
 
   const rowsHtml = rows
     .map(({ rec, days }) => {
       const meta = metaOf(rec.kind);
-      // 只有纪念日：展开面板切换后，列表行右侧时间同步切换成「已过 N 天」。
-      // 生日不联动（面板里「已过 12394 天」会让年份分不清），列表行始终显示即将到来的倒计时。
-      const base = parseYmd(rec.date);
-      const since = base ? daysBetween(base, today()) : 0;
-      const rowFlipped = rec.kind === "anniversary" && since > 0 && flippedIds.has(rec.id);
-      const numText = rowFlipped
-        ? String(since)
-        : days === null ? "—" : days === 0 ? t("今天", "Today") : String(Math.abs(days));
-      const lead = rowFlipped
-        ? t("已过", "ago")
-        : days === null
-          ? ""
-          : days === 0
-            ? ""
-            : days > 0
-              ? t("还有", "in")
-              : t("已过", "ago");
-      // 数字大小统一，不随位数缩小；颜色只按状态分：已过=中性灰，还有=主题色（见 CSS）。
-      const upClass = lead === t("已过", "ago") ? " nta-cd-num-up" : "";
-
-      // 用独特类名 nta-cd-* 而非通用类名 .count/.lead/.num/.unit：
-      // 宿主 App 全局 CSS 会给通用类名注入 justify-content:space-between 把三段推散，
-      // margin/gap 的 !important 都压不住 space-between。独特类名宿主选择器匹配不到，从根本免疫。
-      const count = days === 0
-        ? `<span class="nta-cd-box">${t("今天", "Today")}</span>`
-        : `<span class="nta-cd-lead">${lead}</span><span class="nta-cd-num${upClass}">${numText}</span><span class="nta-cd-box">${t("天", "days")}</span>`;
-
+      const count = rowCountOf(rec, days);
       const isOpen = expandedId === rec.id;
-      const row = `<button type="button" class="nta-row tone-${meta.tone}${rec.pinned ? " pinned" : ""}${isOpen ? " expanded" : ""}" data-act="open" data-id="${esc(rec.id)}" aria-expanded="${isOpen}">
-  <span class="badge">${icon(meta.icon, 25)}</span>
-  <span class="info">
-    <span class="title">${rec.pinned ? `<span class="pin">${icon("pin", 12)}</span>` : ""}${esc(titleOf(rec))}</span>
-    <span class="sub">${esc(subtitleOf(rec))}</span>
-  </span>
-  <span class="nta-cd">${count}</span>
-  <span class="row-caret">${icon("chevron", 16)}</span>
-</button>`;
-      return row + (isOpen ? expandedPanelOf(rec) : "");
+      return `<div class="nta-item${isOpen ? " active" : ""} tone-${meta.tone}" data-id="${esc(rec.id)}">
+  <button type="button" class="nta-row" data-act="open" data-id="${esc(rec.id)}" aria-expanded="${isOpen}">
+    <span class="badge">${icon(meta.icon, 25)}</span>
+    <span class="info">
+      <span class="title">${esc(titleOf(rec))}</span>
+      <span class="sub">${esc(subtitleOf(rec))}</span>
+    </span>
+    <span class="nta-cd">${count}</span>
+    <span class="row-caret">${icon("chevron", 16)}</span>
+    ${rec.pinned ? `<span class="pin-corner" aria-label="${t("已置顶", "Pinned")}">${icon("pin", 20)}</span>` : ""}
+  </button>
+  <div class="nta-space" aria-hidden="${!isOpen}">
+    <div class="nta-clip">${expandedPanelOf(rec)}</div>
+  </div>
+</div>`;
     })
     .join("");
 
@@ -417,16 +468,14 @@ function renderList(): void {
   // 标题由宿主渲染，设置齿轮也在标题右侧由宿主原生提供（plugin.json 的 settings 扩展点）。
   // 这里不再自绘标题栏，避免与宿主标题重复。
   const listCard = `<section class="nta-listcard">
-    <div class="filterbar">
-      <button class="filter-trigger" data-act="filter-toggle" aria-expanded="${filterOpen}"><span>${currentLabel}</span>${icon("chevron", 18)}</button>
-      <div class="menu"${filterOpen ? "" : " hidden"}>${menuItems}</div>
-    </div>
+    <div class="filterbar"><div class="seg-bar" role="tablist">${segHtml}</div></div>
     ${rows.length ? `<div class="rows">${rowsHtml}</div>` : empty}
   </section>`;
   app.innerHTML = `<div class="page">
   ${listCard}
   <button class="fab" data-act="new" aria-label="${t("添加纪念日", "Add a day")}">${icon("plus", 28)}</button>
 </div>`;
+  syncListFade(true);
 }
 
 /* ---------- settings ---------- */
@@ -535,7 +584,6 @@ function renderDetail(): void {
       : t("还有", "in");
 
   const isBirthday = rec.kind === "birthday";
-  const flipClass = justFlipped ? "flip just-flipped" : "flip";
 
   // 生日详情：年龄 / 生肖 / 星座 一行（按此顺序，生肖星座用 emoji）
   let birthdayLine = "";
@@ -553,23 +601,23 @@ function renderDetail(): void {
     birthdayLine = `<div class="bday-facts">${parts.join("")}</div>`;
   }
 
-  // 非生日类型保留事实列表
-  const facts: string[] = [];
-  if (!isBirthday) {
-    const lunarNext = next ? toLunar(next) : null;
-    const nextLabel = rec.repeat === "none" ? t("日期", "Date") : t("下一次", "Next");
-    facts.push(`<div class="fact"><span>${nextLabel}</span><b>${next ? fmtDate(next) : "—"}</b></div>`);
-    if (lunarNext) {
-      facts.push(`<div class="fact"><span>${t("农历", "Lunar")}</span><b>${lunarText(lunarNext)}</b></div>`);
+  // 纪念日详情：与生日同款「两条横线中间一行」，填下一次即将到的周年（与列表行共用 upcomingYears）
+  const isAnniversary = rec.kind === "anniversary";
+  let anniversaryLine = "";
+  if (isAnniversary) {
+    const years = upcomingYears(rec);
+    if (years !== null) {
+      anniversaryLine = `<div class="bday-facts"><span class="bf"><b>${years} ${t("周年", "years")}</b></span></div>`;
     }
+  }
+
+  // 倒计时 / 节日仍保留事实列表
+  const facts: string[] = [];
+  if (!isBirthday && !isAnniversary) {
+    const nextLabel = rec.repeat === "none" ? t("日期", "Date") : t("下一次", "Next");
+    facts.push(`<div class="fact"><span>${nextLabel}</span><b>${next ? primaryDateText(rec, next) : "—"}</b></div>`);
     if (next) {
       facts.push(`<div class="fact"><span>${t("星期", "Weekday")}</span><b>${weekdayName(next, zh())}</b></div>`);
-    }
-    if (rec.kind === "anniversary" && since > 0) {
-      const years = solarAge(rec.date, now);
-      if (years !== null && years > 0) {
-        facts.push(`<div class="fact"><span>${t("周年", "Years")}</span><b>${years} ${t("周年", "years")}</b></div>`);
-      }
     }
     if (rec.remindOn) {
       const grade = rec.remindDays === 0 ? t("当天", "on the day") : t(`提前 ${rec.remindDays} 天`, `${rec.remindDays} days before`);
@@ -581,27 +629,24 @@ function renderDetail(): void {
     ? `<div class="note-box"><div class="note-h">${t("备注", "Note")}</div><div class="note-b">${esc(rec.note)}</div></div>`
     : "";
 
-  const heroDate = isBirthday
-    ? `${rec.ignoreYear ? monthDayText(rec.date) : slashDate(rec.date)} ${weekdayName(rec.date, zh())}${toLunar(rec.date) ? `（${lunarText(toLunar(rec.date)!)}）` : ""}`
-    : rec.calendar === "lunar" && rec.lunarMonth && rec.lunarDay
-      ? `${t("农历", "Lunar ")}${lunarMonthName(rec.lunarMonth)}${lunarDayName(rec.lunarDay)} · ${fmtDate(rec.date)}`
-      : `${fmtDate(rec.date)} · ${weekdayName(rec.date, zh())}`;
+  const heroDate = `${primaryDateText(rec, rec.date, rec.ignoreYear)} ${weekdayName(rec.date, zh())}`;
 
   const arrow = `<span class="flip-arrow">${icon("swap", 18)}</span>`;
   const numInner = flipped
     ? `<span class="lead">${t("已经", "since")}</span><b>${big}</b><span class="unit">${t("天", "days")}</span>${arrow}`
     : `<span class="lead">${lead}</span><b>${big}</b><span class="unit">${t("天", "days")}</span>${arrow}`;
+  const simpleHero = isBirthday || isAnniversary;
   const numberBlock = canFlip
-    ? `<button class="${isBirthday ? "bday-count" : flipClass}${justFlipped ? " just-flipped" : ""}" data-act="flip">${numInner}</button>`
-    : `<div class="${isBirthday ? "bday-count" : "flip"} static"><span class="lead">${lead}</span><b>${big}</b><span class="unit">${t("天", "days")}</span></div>`;
+    ? `<button class="${simpleHero ? "bday-count" : "flip"}" data-act="flip">${numInner}</button>`
+    : `<div class="${simpleHero ? "bday-count" : "flip"} static"><span class="lead">${lead}</span><b>${big}</b><span class="unit">${t("天", "days")}</span></div>`;
 
-  const body = isBirthday
+  const body = simpleHero
     ? `<div class="hero birthday">
     <div class="hero-num">${numberBlock}</div>
     <h1 class="hero-title">${esc(rec.title)}</h1>
     <div class="hero-date">${heroDate}</div>
   </div>
-  ${birthdayLine}`
+  ${isBirthday ? birthdayLine : anniversaryLine}`
     : `<div class="hero">
     <div class="hero-badge">${icon(meta.icon, 25)}</div>
     <h1 class="hero-title">${esc(rec.title)}</h1>
@@ -626,6 +671,49 @@ function renderDetail(): void {
   ${body}
   ${note}
 </div>`;
+}
+
+/**
+ * 点击数字切换「还有 / 已经」时的弹性过渡（anime.js 驱动）。
+ * 只动 transform / opacity，避免宿主全局 CSS 覆盖；尊重系统「减少动态效果」设置。
+ */
+function animateFlipNumber(id?: string): void {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const scope = id ? `.nta-item[data-id="${CSS.escape(id)}"] .nta-panel` : ".page.detail";
+  const num = app.querySelector<HTMLElement>(
+    `${scope} .nta-ep-count b, ${scope} .bday-count b, ${scope} .flip b`,
+  );
+  if (!num) return;
+  const lead = app.querySelector<HTMLElement>(
+    `${scope} .nta-ep-lead, ${scope} .bday-count .lead, ${scope} .flip .lead`,
+  );
+  const arrow = app.querySelector<HTMLElement>(`${scope} .nta-ep-arrow, ${scope} .flip-arrow`);
+
+  // 透明度单独走缓出，避免弹性缓动让 opacity 超过 1
+  animate(num, { opacity: [0.2, 1], duration: 220, ease: "outQuad" });
+  animate(num, {
+    scale: [0.82, 1],
+    translateY: [12, 0],
+    duration: 420,
+    ease: "outElastic(1, 0.65)",
+  });
+  if (lead) {
+    animate(lead, { opacity: [0, 1], translateY: [4, 0], duration: 220, ease: "outQuad", delay: 40 });
+  }
+  if (arrow) {
+    animate(arrow, { rotate: [-35, 0], duration: 320, ease: "outBack(1.4)", delay: 40 });
+  }
+  // 列表行的大数字同步弹性切换（与展开小框同口径同节奏）
+  if (id) {
+    const rowScope = `.nta-item[data-id="${CSS.escape(id)}"] .nta-row`;
+    const rowNum = app.querySelector<HTMLElement>(`${rowScope} .nta-cd-num`);
+    const rowLead = app.querySelector<HTMLElement>(`${rowScope} .nta-cd-lead`);
+    if (rowNum) {
+      animate(rowNum, { opacity: [0.2, 1], duration: 220, ease: "outQuad" });
+      animate(rowNum, { scale: [0.82, 1], translateY: [12, 0], duration: 420, ease: "outElastic(1, 0.65)" });
+    }
+    if (rowLead) animate(rowLead, { opacity: [0, 1], translateY: [4, 0], duration: 220, ease: "outQuad", delay: 40 });
+  }
 }
 
 /* ---------- form ---------- */
@@ -765,27 +853,25 @@ interface FormConf {
   namePh: string;
   dateLb: string;
   repeat: Rec["repeat"];
-  notePh: string;
   lunar: boolean;
   lib: boolean;
 }
 const FORM: Record<Rec["kind"], FormConf> = {
   birthday: {
     title: "添加生日", namePh: "TA的名字", dateLb: "出生日", repeat: "yearly",
-    notePh: "TA喜欢什么？想收到什么样的礼物？关于你们之间的回忆？统统记录下来吧～",
     lunar: true, lib: false,
   },
   anniversary: {
     title: "添加纪念日", namePh: "纪念日名称", dateLb: "纪念日", repeat: "none",
-    notePh: "记录下当天的美好回忆吧～", lunar: true, lib: false,
+    lunar: true, lib: false,
   },
   countdown: {
     title: "添加倒计时", namePh: "倒计时名称", dateLb: "目标日", repeat: "none",
-    notePh: "写下一段激励自己的话语吧～", lunar: false, lib: false,
+    lunar: false, lib: false,
   },
   festival: {
     title: "添加节日", namePh: "节日名称", dateLb: "节日", repeat: "yearly",
-    notePh: "描述一下节日的起源、趣闻吧～", lunar: true, lib: true,
+    lunar: true, lib: true,
   },
 };
 
@@ -919,7 +1005,7 @@ function wheelCol(items: string[], init: number, key: string): string {
 }
 
 /** 日期滚轮弹层：节日只有月/日两列，其余有年/月/日三列。 */
-function dateWheelSheet(anim: boolean): string {
+function dateWheelSheet(): string {
   const rec = draft;
   if (!rec) return "";
   const isBirthday = rec.kind === "birthday";
@@ -928,12 +1014,11 @@ function dateWheelSheet(anim: boolean): string {
   const lunar = pickCal === "lunar";
   const mons = lunar ? LMON : SMON;
   const days = lunar ? LDAY : SDAY;
-  const style = anim ? "" : ' style="animation:none"';
   const igRow = isBirthday
     ? `<div class="ntf-ig-row"><span class="ntf-ig-lb">${t("忽略年份", "Skip year")}</span><span class="ntf-switch${pickIgnoreYear ? " on" : ""}" data-act="wheel-ig" role="switch" aria-checked="${pickIgnoreYear}" aria-label="${t("忽略年份", "Skip year")}"><i></i></span></div>`
     : "";
   return `<div class="ntf-ov-mask" data-act="wheel-close"></div>
-  <div class="ntf-wheel-sheet"${style}>
+  <div class="ntf-wheel-sheet">
     <div class="ntf-wheel-head">
       <span class="ntf-wheel-cancel" data-act="wheel-close">${t("取消", "Cancel")}</span>
       <span class="ntf-cal-switch"><span class="ntf-pill${lunar ? "" : " on"}" data-act="wheel-cal" data-val="solar">${t("公历", "Solar")}</span><span class="ntf-pill${lunar ? " on" : ""}" data-act="wheel-cal" data-val="lunar">${t("农历", "Lunar")}</span></span>
@@ -955,10 +1040,9 @@ function dateWheelSheet(anim: boolean): string {
 }
 
 /** 提醒时间滚轮弹层：时/分两列，位置固定在底部，与日期滚轮同一套拖动机制。 */
-function timeWheelSheet(anim: boolean): string {
-  const style = ` style="z-index:32${anim ? "" : ";animation:none"}"`;
+function timeWheelSheet(): string {
   return `<div class="ntf-ov-mask" data-act="time-close" style="z-index:31"></div>
-  <div class="ntf-wheel-sheet"${style}>
+  <div class="ntf-wheel-sheet" style="z-index:32">
     <div class="ntf-wheel-head">
       <span class="ntf-wheel-cancel" data-act="time-close">${t("取消", "Cancel")}</span>
       <span class="ntf-wheel-title">${t("提醒时间", "Reminder time")}</span>
@@ -977,11 +1061,10 @@ function timeWheelSheet(anim: boolean): string {
 }
 
 /** 节日库弹层：分类切换 + 勾选 + 批量添加。 */
-function festLibSheet(anim: boolean): string {
+function festLibSheet(): string {
   const items = FEST_LIB[festCat] ?? [];
-  const style = anim ? "" : ' style="animation:none"';
   return `<div class="ntf-ov-mask" data-act="festlib-close"></div>
-  <div class="ntf-fest-sheet"${style}>
+  <div class="ntf-fest-sheet">
     <div class="ntf-fest-head"><span class="cancel" data-act="festlib-close">${t("取消", "Cancel")}</span><span class="ttl">${t("批量添加节日", "Add festivals")}</span><span class="save" data-act="festlib-ok">${t("保存", "Save")}</span></div>
     <div class="ntf-fest-tabs">${FEST_CATS.map((c) => `<span class="tab${festCat === c ? " on" : ""}" data-act="festcat" data-val="${esc(c)}">${t(c, c)}</span>`).join("")}</div>
     <div class="ntf-fest-body">${items.map((it) => `<div class="fi" data-act="festcheck" data-val="${esc(it.name)}">
@@ -1018,9 +1101,8 @@ function optionSheet(): string {
       }))
     : REPEAT_OPTS.map((o) => ({ val: o.id, label: t(o.cn, o.en), on: rec.repeat === o.id }));
   const title = isRemind ? t("提醒", "Remind") : t("重复", "Repeat");
-  const style = subSheetAnim ? "" : ' style="animation:none"';
   return `<div class="ntf-ov-mask" data-act="opt-close" style="z-index:29"></div>
-  <div class="ntf-opt-sheet"${style}>
+  <div class="ntf-opt-sheet">
     <div class="ntf-opt-head"><span class="ttl">${title}</span></div>
     <div class="ntf-opt-list">${opts
       .map((o) => `<div class="ntf-opt${o.on ? " on" : ""}" data-act="opt-pick" data-val="${esc(o.val)}"><span>${esc(o.label)}</span>${o.on ? icon("check", 18) : ""}</div>`)
@@ -1044,10 +1126,14 @@ function kindPickerSheet(): string {
 function renderForm(): void {
   const rec = draft;
   if (!rec) return;
+  syncScrollLock();
   // 弹层叠加在真实列表 DOM 之上，不销毁列表：这样背景仍是当前页面真正的列表
   // （手机/PC 样式天然一致，无需复制假列表），上面只盖一层半透明遮罩做分隔。
   // 用固定的 .ntf-layer 容器承载弹层，滚轮交互反复重建时只替换该容器内容。
+  // 替换前测量当前弹层高度（Family Drawer 的 previousHeight），首次打开为 0。
   let layer = app.querySelector<HTMLElement>(".ntf-layer");
+  const prevHeight = fdMeasure(layer);
+  const firstOpen = prevHeight === 0;
   if (!layer) {
     layer = document.createElement("div");
     layer.className = "ntf-layer";
@@ -1055,6 +1141,7 @@ function renderForm(): void {
   }
   if (formStage === "picker") {
     layer.innerHTML = `<div class="ntf-root">${kindPickerSheet()}</div>`;
+    fdAnimate(layer, prevHeight, firstOpen);
     return;
   }
 
@@ -1076,11 +1163,10 @@ function renderForm(): void {
   // 提醒行在「提醒时间」上方；只要开启了提醒（非「不提醒」）就显示提醒时间行。
   // 不再按类型区分：倒计时/纪念日/节日与生日一样都能设置提醒时间。
   const showTime = rec.remindOn;
-  const sheetStyle = formAnim ? "" : ' style="animation:none"';
 
   layer.innerHTML = `<div class="ntf-root">
     <div class="ntf-ov-mask" data-act="form-close"></div>
-    <div class="ntf-form-sheet"${sheetStyle}>
+    <div class="ntf-form-sheet">
       <div class="ntf-nav"><span class="cancel" data-act="form-cancel">${t("取消", "Cancel")}</span><span class="ttl">${title}</span><span class="save" data-act="save">${t("保存", "Save")}</span></div>
       <div class="ntf-scroll">
         <div class="ntf-list">
@@ -1091,20 +1177,18 @@ function renderForm(): void {
           <div class="ntf-row" data-act="repeat-open"><span class="lb">${t("重复", "Repeat")}</span><span class="val">${esc(repeatLabel)}</span><span class="arrow">${icon("chevron", 18)}</span></div>
           <div class="ntf-row no-arrow"><span class="lb">${t("在待办事项中显示", "Show in to-dos")}</span><span class="ntf-switch${rec.showInTodo ? " on" : ""}" data-act="todo" role="switch" aria-checked="${rec.showInTodo}" aria-label="${t("在待办事项中显示", "Show in to-dos")}"><i></i></span></div>
         </div>
-        <div class="ntf-note-box"><textarea class="ntf-note" rows="3" placeholder="${t(conf.notePh, "")}" data-act="note" aria-label="${t("备注", "Note")}">${esc(rec.note)}</textarea></div>
       </div>
     </div>
-    ${dateOpen ? dateWheelSheet(subSheetAnim) : ""}
-    ${timeOpen ? timeWheelSheet(subSheetAnim) : ""}
-    ${festLibOpen ? festLibSheet(subSheetAnim) : ""}
+    ${dateOpen ? dateWheelSheet() : ""}
+    ${timeOpen ? timeWheelSheet() : ""}
+    ${festLibOpen ? festLibSheet() : ""}
     ${optOpen ? optionSheet() : ""}
   </div>`;
 
   // 渲染后把滚轮列滚到初始选中位置并高亮（rAF 延后，等 WebView 布局完成后再滚动）。
   if (dateOpen || timeOpen) syncWheels();
-  // 动画标记消费一次：首次进入播放，之后交互重建不再播放。
-  formAnim = false;
-  subSheetAnim = false;
+  // Family Drawer 式过渡：高度平滑伸缩 + 内容按高度差淡入缩放。
+  fdAnimate(layer, prevHeight, firstOpen);
 }
 
 /** 只更新高亮，不回写状态。 */
@@ -1210,9 +1294,10 @@ async function handleSave(): Promise<void> {
   dateOpen = false;
   festLibOpen = false;
   formStage = "picker";
-  // 保存后回列表，并展开刚保存的这一条（详情页已取消）。
-  view = "list";
+  formSkipPicker = false;
+  // 保存后回列表并展开刚保存的这一条。
   expandedId = rec.id;
+  view = "list";
   render();
 }
 
@@ -1254,15 +1339,67 @@ async function handleFestlibAdd(): Promise<void> {
   draft = null;
   formStage = "picker";
   view = "list";
-  expandedId = null;
   render();
 }
+
+/** 删除确认弹窗打开中；同时参与滚动锁与 Escape 处理。 */
+let confirmOpen = false;
+let confirmResolve: ((ok: boolean) => void) | null = null;
+
+function syncScrollLock(): void {
+  const locked = view === "form" || view === "settings" || confirmOpen;
+  document.documentElement.classList.toggle("nta-scroll-locked", locked);
+}
+
+/** 插件内删除确认：0.95→1 放大 180ms，避免宿主对话框动效过长。 */
+function confirmDelete(message: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    confirmOpen = true;
+    confirmResolve = resolve;
+    syncScrollLock();
+    let layer = app.querySelector<HTMLElement>(".nta-confirm-layer");
+    if (!layer) {
+      layer = document.createElement("div");
+      layer.className = "nta-confirm-layer";
+      app.appendChild(layer);
+    }
+    layer.innerHTML = `<div class="nta-confirm-mask" aria-hidden="true"></div>
+      <div class="nta-confirm-card" role="alertdialog" aria-modal="true">
+        <p class="nta-confirm-msg">${message}</p>
+        <div class="nta-confirm-actions">
+          <span class="nta-confirm-cancel" data-act="confirm-cancel">${t("取消", "Cancel")}</span>
+          <span class="nta-confirm-ok" data-act="confirm-ok">${t("删除", "Delete")}</span>
+        </div>
+      </div>`;
+  });
+}
+
+function closeConfirm(ok: boolean): void {
+  if (!confirmOpen) return;
+  confirmOpen = false;
+  app.querySelector(".nta-confirm-layer")?.remove();
+  syncScrollLock();
+  const r = confirmResolve;
+  confirmResolve = null;
+  r?.(ok);
+}
+
+/** 弹层打开时，阻断非弹层区域的 wheel/touchmove 向宿主外层列表传导。 */
+const SCROLLABLE_IN_OVERLAY = ".ntf-scroll, .ntf-fest-body, .ntf-wcol, .nts-page";
+const blockOutsideScroll = (event: Event): void => {
+  if (!document.documentElement.classList.contains("nta-scroll-locked")) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest(SCROLLABLE_IN_OVERLAY)) return;
+  event.preventDefault();
+};
+window.addEventListener("wheel", blockOutsideScroll, { passive: false });
+window.addEventListener("touchmove", blockOutsideScroll, { passive: false });
 
 async function handleRemove(): Promise<void> {
   const rec = records.find((r) => r.id === currentId);
   if (!rec) return;
 
-  const ok = await nt.ui.confirm(
+  const ok = await confirmDelete(
     t("删除这条纪念日？日历上对应的事项也会一并删除。", "Delete this day? Its task on the calendar goes too."),
   );
   if (!ok) return;
@@ -1273,17 +1410,47 @@ async function handleRemove(): Promise<void> {
 
   currentId = null;
   expandedId = null;
-  flippedIds.delete(rec.id);
   view = "list";
   render();
 }
 
 function render(): void {
+  syncScrollLock();
+  // 离开底部弹层时，把旧弹层挂回新页面上方播底部退场动画（对应 AnimatePresence exit），
+  // 避免直接消失；页面内容已同步更新，退场不阻塞业务。
+  const exitingLayer = view !== "form" ? app.querySelector<HTMLElement>(".ntf-layer") : null;
   if (view === "list") renderList();
   else if (view === "detail") renderDetail();
-  else if (view === "settings") renderSettings();
-  else renderForm();
+  else if (view === "settings") {
+    renderSettings();
+    const page = app.querySelector<HTMLElement>(".nts-page");
+    if (page) fdViewIn(page);
+  } else renderForm();
+  if (exitingLayer) {
+    app.appendChild(exitingLayer);
+    fdExit(exitingLayer, () => exitingLayer.remove());
+  }
 }
+
+// 与 Vaul / Family Drawer 一致：Escape 逐层关闭当前弹层（先子弹层，后主弹层）。
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (confirmOpen) {
+    event.preventDefault();
+    closeConfirm(false);
+    return;
+  }
+  if (view !== "form") return;
+  const closeActs = ["opt-close", "time-close", "wheel-close", "festlib-close", "form-cancel", "form-close"];
+  for (const act of closeActs) {
+    const target = app.querySelector<HTMLElement>(`[data-act="${act}"]`);
+    if (target) {
+      event.preventDefault();
+      target.click();
+      return;
+    }
+  }
+});
 
 /* ---------- events ---------- */
 
@@ -1307,6 +1474,12 @@ app.addEventListener("click", (event) => {
 
   const act = el.dataset.act ?? "";
   const val = el.dataset.val ?? "";
+
+  if (act === "confirm-cancel" || act === "confirm-ok") {
+    closeConfirm(act === "confirm-ok");
+    return;
+  }
+  if (confirmOpen) return;
 
   if (act === "filter-toggle") {
     filterOpen = !filterOpen;
@@ -1369,56 +1542,88 @@ app.addEventListener("click", (event) => {
     return;
   }
   if (act === "open") {
-    // 就地展开：同一条再点收起，点别的切换。不再跳详情页。
+    // 堆叠卡片手风琴：切换该行下方小框，不整块重绘以保留 CSS 过渡。
     const id = el.dataset.id ?? null;
     expandedId = expandedId === id ? null : id;
     filterOpen = false;
-    renderList();
+    app.querySelectorAll<HTMLElement>(".nta-item").forEach((item) => {
+      const on = item.dataset.id === expandedId;
+      item.classList.toggle("active", on);
+      item.querySelector<HTMLElement>(".nta-row")?.setAttribute("aria-expanded", String(on));
+      item.querySelector<HTMLElement>(".nta-space")?.setAttribute("aria-hidden", String(!on));
+    });
     return;
   }
   if (act === "new") {
     draft = newDraft();
     currentId = null;
     filterOpen = false;
-    formStage = "picker";
     formIsNew = true;
     dateOpen = false;
+    timeOpen = false;
     festLibOpen = false;
     optOpen = null;
-    formAnim = true;
+    // 已切到某个分类时，点击加号直接新建该类型（套用其默认重复/历法），跳过类型选择弹层；
+    // 「全部」下仍保留类型选择。
+    formSkipPicker = filter !== null;
+    if (filter) {
+      const conf = FORM[filter];
+      draft.kind = filter;
+      draft.repeat = conf.repeat;
+      draft.calendar = "solar";
+      delete draft.lunarMonth;
+      delete draft.lunarDay;
+      pickCal = "solar";
+      formStage = "form";
+    } else {
+      formStage = "picker";
+    }
     view = "form";
     render();
     return;
   }
   if (act === "back") {
     moreOpen = false;
-    expandedId = null;
     view = "list";
     render();
     return;
   }
   if (act === "cancel") {
     // 编辑取消后回到列表，并保持该条展开。
-    const backTo = currentId;
     draft = null;
+    expandedId = currentId;
     view = "list";
-    expandedId = backTo;
     render();
     return;
   }
   if (act === "flip") {
-    const id = el.dataset.id;
-    if (id) {
-      // 列表展开面板内的切换箭头。
-      if (flippedIds.has(id)) flippedIds.delete(id);
-      else flippedIds.add(id);
-      renderList();
+    const id = el.dataset.id ?? currentId;
+    const rec = id ? records.find((r) => r.id === id) : null;
+    if (rec) {
+      // 方向写回记录并落盘：编辑日期后保存、重进插件都保持「还有 / 已经」的选择。
+      if (rec.countUp) delete rec.countUp;
+      else rec.countUp = true;
+      void saveRecords(records);
+      // 列表行与展开小框就地同步（含置顶状态），不重建整个小框。
+      syncItemState(rec);
+      animateFlipNumber(rec.id);
     } else {
-      // 详情页残留入口（保留兼容）。
       countingUp = !countingUp;
-      justFlipped = true;
       renderDetail();
-      justFlipped = false;
+      animateFlipNumber();
+    }
+    return;
+  }
+  if (act === "pin") {
+    const rec = records.find((r) => r.id === (el.dataset.id ?? ""));
+    if (!rec || pinAnimating) return;
+    rec.pinned = !rec.pinned;
+    void saveRecords(records);
+    if (!fdReduced()) {
+      // 置顶与取消置顶用同一组三段动画：收起 → 移动到新位置 → 再展开。
+      void animatePinReorder(rec);
+    } else {
+      renderList();
     }
     return;
   }
@@ -1430,11 +1635,11 @@ app.addEventListener("click", (event) => {
       draft = { ...rec };
       formStage = "form";
       formIsNew = false;
+      formSkipPicker = false;
       dateOpen = false;
       festLibOpen = false;
       optOpen = null;
-        formAnim = true;
-      pickCal = rec.calendar;
+          pickCal = rec.calendar;
       view = "form";
       render();
     }
@@ -1461,29 +1666,31 @@ app.addEventListener("click", (event) => {
     timeOpen = false;
     festLibOpen = false;
     formStage = "picker";
+    formSkipPicker = false;
     view = "list";
     render();
     return;
   }
-  // 表单取消：新建回类型选择，编辑回列表并保持展开。
+  // 表单取消：从类型选择进入的新建回类型选择；直接新建或编辑则回列表（编辑保持该条展开）。
   if (act === "form-cancel") {
     dateOpen = false;
     timeOpen = false;
     festLibOpen = false;
-    if (formIsNew) {
+    if (formIsNew && !formSkipPicker) {
       formStage = "picker";
       renderForm();
     } else {
-      const backTo = currentId;
       draft = null;
+      expandedId = formIsNew ? null : currentId;
+      formSkipPicker = false;
       view = "list";
-      expandedId = backTo;
       render();
     }
     return;
   }
   // 选类型：套用该类型的默认重复/历法，进入表单阶段。
   if (act === "pick") {
+    formSkipPicker = false;
     const kind = val as Rec["kind"];
     const conf = FORM[kind];
     rec.kind = kind;
@@ -1494,7 +1701,6 @@ app.addEventListener("click", (event) => {
     pickCal = "solar";
     formStage = "form";
     formIsNew = true;
-    formAnim = true;
     renderForm();
     return;
   }
@@ -1523,7 +1729,6 @@ app.addEventListener("click", (event) => {
     pickCal = rec.calendar;
     pickIgnoreYear = rec.kind === "birthday" && rec.ignoreYear === true;
     wheelPick = wheelInit();
-    subSheetAnim = true;
     optOpen = null;
     renderForm();
     return;
@@ -1538,7 +1743,6 @@ app.addEventListener("click", (event) => {
     // 保持"同一天"换算：农历 2025 腊月廿五 -> 公历 2026-02-12，反之亦然。
     convertWheelCalendar(nextCal);
     pickCal = nextCal;
-    // 切换历法只是换滚轮内容，不重播弹层滑入动画：保持 subSheetAnim=false（渲染末尾会重置），
     // 弹层带 animation:none 直接切换，与 wheel-ig 的处理一致。
     renderForm();
     return;
@@ -1588,7 +1792,6 @@ app.addEventListener("click", (event) => {
     dateOpen = false;
     optOpen = null;
     festLibOpen = false;
-    subSheetAnim = true;
     renderForm();
     return;
   }
@@ -1609,7 +1812,6 @@ app.addEventListener("click", (event) => {
     dateOpen = false;
     timeOpen = false;
     festLibOpen = false;
-    subSheetAnim = true;
     renderForm();
     return;
   }
@@ -1647,7 +1849,6 @@ app.addEventListener("click", (event) => {
     dateOpen = false;
     timeOpen = false;
     optOpen = null;
-    subSheetAnim = true;
     renderForm();
     return;
   }
@@ -1689,11 +1890,10 @@ document.addEventListener("click", (event) => {
 app.addEventListener("input", (event) => {
   const rec = draft;
   if (!rec) return;
-  const el = event.target as HTMLInputElement | HTMLTextAreaElement;
+  const el = event.target as HTMLInputElement;
   const act = el.dataset.act;
 
   if (act === "title") rec.title = el.value;
-  else if (act === "note") rec.note = el.value;
 });
 
 /* ---------- 自绘转轮：指针拖动 + 吸附（原生 overflow 滚动在 iframe 里失效） ---------- */
@@ -1754,10 +1954,210 @@ function endWheelDrag(event: PointerEvent): void {
 app.addEventListener("pointerup", endWheelDrag);
 app.addEventListener("pointercancel", endWheelDrag);
 
+/** 置顶/取消置顶共用的三段动画：收起当前展开小框 → FLIP 移动到新位置 → 重新展开小框。 */
+async function animatePinReorder(rec: Rec): Promise<void> {
+  pinAnimating = true;
+  const id = rec.id;
+  const itemOf = (): HTMLElement | null =>
+    app.querySelector<HTMLElement>(`.nta-item[data-id="${CSS.escape(id)}"]`);
+  const setOpen = (open: boolean): void => {
+    if (open) expandedId = id;
+    else if (expandedId === id) expandedId = null;
+    const item = itemOf();
+    if (!item) return;
+    item.classList.toggle("active", open);
+    item.querySelector<HTMLElement>(".nta-row")?.setAttribute("aria-expanded", String(open));
+    item.querySelector<HTMLElement>(".nta-space")?.setAttribute("aria-hidden", String(!open));
+  };
+  const finish = (): void => {
+    if (records.some((r) => r.id === id)) setOpen(true);
+    pinAnimating = false;
+  };
+
+  // 1. 关闭这个窗口，等收起过渡基本完成（.nta-space 0.48s 缓出，约 340ms 已接近 0）
+  setOpen(false);
+  await new Promise<void>((r) => window.setTimeout(r, 340));
+  if (!records.some((r) => r.id === id)) { pinAnimating = false; return; }
+
+  // 2. 记录收起后的位置，按新的置顶顺序重排，再做 FLIP 位移
+  const before = new Map<string, DOMRect>();
+  app.querySelectorAll<HTMLElement>(".nta-item").forEach((el) => {
+    if (el.dataset.id) before.set(el.dataset.id, el.getBoundingClientRect());
+  });
+  renderList();
+  if (rec.pinned) {
+    // 置顶时回到列表顶部，让卡片 visibly 升到最上方
+    window.scrollTo({ top: 0, behavior: "auto" });
+  } else {
+    // 取消置顶时尽量保持当前视口，若目标位置超出可视区则最小幅度滚回可见
+    const target = itemOf()?.getBoundingClientRect();
+    if (target && (target.top < 64 || target.bottom > window.innerHeight - 16)) {
+      window.scrollBy({ top: target.top - 74, behavior: "auto" });
+    }
+  }
+  syncListFade(true);
+
+  const after = new Map<string, DOMRect>();
+  app.querySelectorAll<HTMLElement>(".nta-item").forEach((el) => {
+    if (el.dataset.id) after.set(el.dataset.id, el.getBoundingClientRect());
+  });
+
+  const movers: Array<Promise<void>> = [];
+  before.forEach((oldRect, key) => {
+    const newRect = after.get(key);
+    const el = app.querySelector<HTMLElement>(`.nta-item[data-id="${CSS.escape(key)}"]`);
+    if (!newRect || !el) return;
+    const dy = oldRect.top - newRect.top;
+    if (Math.abs(dy) < 1) return;
+    el.classList.add("nta-flipping");
+    el.style.transform = `translateY(${dy.toFixed(2)}px) scale(.91)`;
+    movers.push(new Promise<void>((resolve) => {
+      animate(el, {
+        translateY: [dy, 0],
+        scale: [0.91, 0.91],
+        duration: 420,
+        ease: "outCubic",
+        onComplete: () => {
+          el.style.transform = "";
+          el.classList.remove("nta-flipping");
+          resolve();
+        },
+      });
+    }));
+  });
+  if (movers.length) await Promise.all(movers);
+  // 3. 卡片移动到新位置后再展开小框
+  finish();
+}
+
+/* ---------- 顶部菜单遮挡渐隐 + 上下边界轻量弹簧回弹 ---------- */
+
+/** 列表向上滚动时，顶部菜单中点以上完全不可见，中点→下沿渐隐。
+    渐隐区间用 .rows 自身坐标表示，随滚动实时更新，因此视觉上固定在吸顶菜单处。
+    值按整数像素写入且只在变化时更新，避免每帧触发整列 mask 重绘。 */
+let lastFade = "";
+function syncListFade(force = false): void {
+  const rows = app.querySelector<HTMLElement>(".rows");
+  const bar = app.querySelector<HTMLElement>(".filterbar");
+  if (!rows || !bar) return;
+  const rb = rows.getBoundingClientRect();
+  const bb = bar.getBoundingClientRect();
+  const start = Math.max(0, Math.round(bb.top + bb.height * 0.5 - rb.top));
+  const end = Math.max(start + 1, Math.round(bb.bottom - rb.top));
+  const key = `${start}|${end}`;
+  if (!force && key === lastFade) return;
+  lastFade = key;
+  // 直接写 maskImage 而非 CSS 自定义属性：自定义属性会向下继承、令整棵列表子树每帧重算样式，
+  // 直接写元素自身样式只失效 .rows 一个节点，滚动时明显更轻。
+  const mask = `linear-gradient(to bottom, transparent ${start}px, currentColor ${end}px)`;
+  rows.style.webkitMaskImage = mask;
+  rows.style.maskImage = mask;
+}
+
+/** 主页列表到顶/到底的轻量弹簧回弹（纯动效反馈，不接管原生滚动）。
+    已移除普通滚动的阻尼滞后：原生滚动保持跟手且更轻；吸顶菜单 .filterbar 全程锁死，
+    拉伸只作用于 .rows，到顶幅度与回弹过冲均收小，仅保留轻微手感。 */
+function setupListMotion(): void {
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let fadeRaf = 0;
+  const scheduleFade = (): void => {
+    if (fadeRaf) return;
+    fadeRaf = window.requestAnimationFrame(() => { fadeRaf = 0; syncListFade(); });
+  };
+  window.addEventListener("scroll", scheduleFade, { passive: true });
+  window.addEventListener("resize", scheduleFade);
+  syncListFade(true);
+  if (reduced) return;
+
+  const listActive = (): boolean => view === "list" && !confirmOpen && !app.querySelector(".ntf-layer");
+  const rowsEl = (): HTMLElement | null => app.querySelector<HTMLElement>(".rows");
+  const atTop = (): boolean => window.scrollY <= 0;
+  const atBottom = (): boolean =>
+    window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+
+  let startY = 0;
+  let pull = 0;
+  let active = false;
+  let springing = false;
+  let wheelTimer = 0;
+
+  // 所有位移只落在 .rows；顶部吸顶栏不接触 transform，写前比对避免重复样式重算。
+  const writeRows = (): void => {
+    if (springing) return;
+    const el = rowsEl();
+    if (!el) return;
+    const next = Math.abs(pull) > 0.08 ? `translateY(${pull.toFixed(2)}px)` : "";
+    if (el.style.transform !== next) el.style.transform = next;
+  };
+  const springBack = (): void => {
+    const from = pull;
+    pull = 0;
+    active = false;
+    if (springing) return;
+    const el = rowsEl();
+    if (el && Math.abs(from) > 0.5) {
+      springing = true;
+      animate(el, {
+        translateY: [from, 0],
+        duration: 260,
+        // 周期 1.4 时过冲仅约 2%，配合 12px 上限的拉伸，只留极轻微的回弹手感
+        ease: "outElastic(1, 1.4)",
+        onComplete: () => {
+          springing = false;
+          el.style.transform = "";
+          syncListFade(true);
+        },
+      });
+    } else {
+      writeRows();
+    }
+  };
+
+  window.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1 || (!atTop() && !atBottom()) || !listActive()) return;
+    startY = e.touches[0].clientY;
+    active = true;
+    pull = 0;
+  }, { passive: true });
+  window.addEventListener("touchmove", (e) => {
+    if (!active || !listActive() || (!atTop() && !atBottom())) return;
+    const dy = e.touches[0].clientY - startY;
+    if (atTop() && dy <= 0) {
+      if (pull) { pull = 0; writeRows(); }
+      return;
+    }
+    if (atBottom() && dy >= 0) {
+      if (pull) { pull = 0; writeRows(); }
+      return;
+    }
+    if (Math.abs(dy) < 8) return;
+    e.preventDefault();
+    const d = Math.abs(dy);
+    // 到顶最多拉伸 12px、到底 8px，弹性回弹过冲不到 0.3px
+    pull = atTop()
+      ? Math.min(12, 12 * (1 - Math.exp(-d / 140)))
+      : -Math.min(8, 8 * (1 - Math.exp(-d / 140)));
+    writeRows();
+  }, { passive: false });
+  window.addEventListener("touchend", springBack);
+  window.addEventListener("touchcancel", springBack);
+
+  // 桌面端：滚到顶/到底后继续滚轮，给同样的一次轻量回弹。
+  window.addEventListener("wheel", (e) => {
+    if (!listActive()) return;
+    if (atTop() && e.deltaY < 0) pull = Math.max(pull, 6);
+    else if (atBottom() && e.deltaY > 0) pull = Math.min(pull, -4);
+    else return;
+    writeRows();
+    window.clearTimeout(wheelTimer);
+    wheelTimer = window.setTimeout(springBack, 60);
+  }, { passive: true });
+}
+
 /* ---------- start ---------- */
 
 async function main(): Promise<void> {
-  // 主题由 --nt-* 变量自动跟随，无需手动同步；context 变化只需处理语言切换的重绘。
+  // 主题由 --nt-* 变量自动跟随，context 变化只需处理语言切换的重绘。
   let lastLang = nt.context.language;
   nt.on("context", () => {
     const lang = nt.context.language;
@@ -1772,10 +2172,12 @@ async function main(): Promise<void> {
   // 宿主在标题旁的设置按钮里加载 settings.html：只显示设置内容，不加载列表。
   if (nt.context.place === "settings") {
     view = "settings";
+    syncScrollLock();
     renderSettings();
     return;
   }
   render();
+  setupListMotion();
   // 老用户的日程原本建在根目录，启动后归拢到「纪念日」文件夹（幂等，已就位的不动）。
   void migrateRootTasks(records);
 }
