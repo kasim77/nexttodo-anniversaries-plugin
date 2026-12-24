@@ -1899,6 +1899,89 @@ textarea.input {
 }
 .nts-info b { font-weight: 600; }
 
+.nts-note {
+  margin: 8px 4px 0; font-size: .78em; line-height: 1.55; color: var(--nt-text-variant);
+}
+
+/* 设置里的小分段选择（小组件显示条数 1 / 2 / 3）：胶囊轨道 + 选中块。 */
+.nts-seg {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+  border-radius: 999px; background: color-mix(in srgb, var(--nt-text) 8%, transparent);
+}
+.nts-seg-item {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 40px; min-height: 30px; margin: 0; padding: 0 9px; border: none; border-radius: 999px;
+  background: transparent; color: var(--nt-text-variant);
+  font-family: var(--nt-font); font-size: .78em; font-weight: 500; line-height: 1; white-space: nowrap;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: background .16s, color .16s;
+}
+.nts-seg-item.on {
+  background: var(--nt-primary); color: var(--nt-on-primary); font-weight: 600;
+}
+
+/* 「添加桌面小组件」步骤弹层：遮罩压暗 + 居中卡片，样式与删除确认同一套。 */
+.nts-guide-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.nts-guide-mask {
+  position: absolute;
+  inset: 0;
+  background: var(--nta-scrim);
+  touch-action: none;
+}
+.nts-guide-card {
+  position: relative;
+  width: min(340px, 100%);
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 20px 18px 16px;
+  border: 1px solid color-mix(in srgb, var(--nt-text) 8%, transparent);
+  border-radius: 20px;
+  background: var(--nt-surface-high, var(--nt-surface));
+  color: var(--nt-text);
+  box-shadow: 0 14px 40px var(--nta-shadow-3), 0 3px 10px var(--nta-shadow-2);
+  animation: ntsGuideIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes ntsGuideIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.nts-guide-head {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 1.02em; font-weight: 700;
+}
+.nts-guide-head svg { color: var(--nt-primary); }
+.nts-guide-steps {
+  list-style: none; margin: 16px 0 0; padding: 0;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.nts-guide-steps li {
+  display: flex; align-items: flex-start; gap: 10px;
+  font-size: .88em; line-height: 1.5;
+}
+.nts-guide-steps b {
+  flex: 0 0 auto; width: 20px; height: 20px; margin-top: 1px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; background: var(--nt-primary-container); color: var(--nt-on-primary-container);
+  font-size: .8em; font-weight: 700;
+}
+.nts-guide-ok {
+  display: flex; align-items: center; justify-content: center; width: 100%;
+  min-height: 42px; margin: 16px 0 0; padding: 0 16px; border: none; border-radius: 12px;
+  background: var(--nt-primary); color: var(--nt-on-primary);
+  font-family: var(--nt-font); font-size: .92em; font-weight: 600; cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nts-guide-card { animation: none !important; }
+}
+
 /* 删除确认：0.95 → 1 放大，180ms（≤200ms），与宿主系统对话框形态一致 */
 .nta-confirm-layer {
   position: fixed;

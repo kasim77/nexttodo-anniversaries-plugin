@@ -147,14 +147,35 @@ export async function saveRecords(items: Rec[]): Promise<void> {
 
 /* ---------- global settings ---------- */
 
+/** 桌面小组件显示几条记录：1–3 条。 */
+export type WidgetCount = 1 | 2 | 3;
+export const WIDGET_COUNTS: readonly WidgetCount[] = [1, 2, 3];
+
 export interface Settings {
   /** 日程提前几天开始；0 表示不设开始时间。 */
   startDays: number;
   /** 是否在日程标题里显示生日年龄 / 纪念日周年数。 */
   showCount: boolean;
+  /** 是否发布桌面小组件卡片：关闭后从桌面「插件卡片」的候选里撤下。 */
+  widgetEnabled: boolean;
+  /** 桌面小组件显示几条：1–3，默认 3。 */
+  widgetCount: WidgetCount;
+  /** 桌面小组件是否优先显示置顶：开启时置顶的记录排在前面，置顶超过所选条数时只显示置顶的；关闭时全部按离今天的远近排序。 */
+  widgetPinned: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { startDays: 0, showCount: true };
+export const DEFAULT_SETTINGS: Settings = {
+  startDays: 0,
+  showCount: true,
+  widgetEnabled: true,
+  widgetCount: 3,
+  widgetPinned: true,
+};
+
+function asWidgetCount(value: unknown): WidgetCount {
+  // 老数据里存过 2 / 3（上一轮固定 3 条之前的选项）：1、2、3 都保留，其余回退默认 3。
+  return value === 1 || value === 2 ? value : 3;
+}
 
 function asSettings(value: unknown): Settings {
   const o = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -164,6 +185,10 @@ function asSettings(value: unknown): Settings {
     startDays: Math.max(0, Math.min(30, Math.round(raw))),
     // 老数据没有这个字段：默认开启，保持升级前后都能看到年龄 / 周年。
     showCount: o.showCount === undefined ? true : o.showCount === true,
+    // 老数据没有这两个字段时默认发布、优先置顶。
+    widgetEnabled: o.widgetEnabled === undefined ? true : o.widgetEnabled === true,
+    widgetCount: asWidgetCount(o.widgetCount),
+    widgetPinned: o.widgetPinned === undefined ? true : o.widgetPinned === true,
   };
 }
 

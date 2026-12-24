@@ -2,6 +2,8 @@ import "./style.css";
 import { animate } from "animejs";
 import type { Rec, Settings } from "./model";
 import {
+  DEFAULT_SETTINGS,
+  WIDGET_COUNTS,
   loadRecords,
   loadSettings,
   nextDate,
@@ -10,6 +12,7 @@ import {
   saveSettings,
   syncTask,
 } from "./model";
+import { publishCard } from "./card";
 import {
   constellationOf,
   daysBetween,
@@ -83,6 +86,7 @@ const PATHS: Record<string, string> = {
   chevron: "M6 9l6 6 6-6",
   check: "M5 12.5l4.4 4.4L19 7.2",
   empty: "M12 8.2v4.6M12 16.4v.3M3.6 12a8.4 8.4 0 1 0 16.8 0 8.4 8.4 0 0 0-16.8 0z",
+  widget: "M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z",
 };
 
 function icon(name: string, size = 20): string {
@@ -125,8 +129,10 @@ let records: Rec[] = [];
 let filter: Rec["kind"] | null = null;
 let view: "list" | "detail" | "form" | "settings" = "list";
 /** 全局设置：日程提前几天开始；设置页里改动的是草稿，返回时统一保存并批量重建日程。 */
-let settings: Settings = { startDays: 0, showCount: true };
-let settingsDraft: Settings = { startDays: 0, showCount: true };
+let settings: Settings = { ...DEFAULT_SETTINGS };
+let settingsDraft: Settings = { ...DEFAULT_SETTINGS };
+/** 设置页里的「添加桌面小组件」步骤弹层是否打开。 */
+let widgetGuideOpen = false;
 let currentId: string | null = null;
 let countingUp = false;
 /** 列表页底部弹出小框的那一条（手风琴，同时只开一条）。 */
@@ -488,6 +494,9 @@ function startDaysLabel(days: number): string {
 function renderSettings(): void {
   const days = settingsDraft.startDays;
   const showCount = settingsDraft.showCount;
+  const widgetEnabled = settingsDraft.widgetEnabled;
+  const widgetCount = settingsDraft.widgetCount;
+  const widgetPinned = settingsDraft.widgetPinned;
   // 在宿主的 settings 对话框里，标题与关闭按钮由宿主提供；
   // 仅当被当作普通页面打开时才自绘返回栏（兼容旧路径）。
   const standalone = nt.context.place !== "settings";
@@ -516,14 +525,77 @@ function renderSettings(): void {
     </div>
     <div class="nts-row">
       <div class="nts-row-main">
-        <span class="nts-row-label">${t("日程显示年龄 / 周年", "Show age / years in tasks")}</span>
-        <span class="nts-row-desc">${t("生日显示「34 岁生日」，纪念日显示「10 周年」", "Birthdays show \"34th birthday\", anniversaries show \"10th anniversary\"")}</span>
+        <span class="nts-row-label">${t("显示年龄 / 周年", "Show age / years")}</span>
+        <span class="nts-row-desc">${t("生日显示「34 岁生日」，纪念日显示「10 周年」；日程和 2×4 小组件都生效", "Birthdays show \"34th birthday\", anniversaries show \"10th anniversary\"; applies to tasks and the 2×4 widget")}</span>
       </div>
-      <span class="ntf-switch${showCount ? " on" : ""}" data-act="show-count" role="switch" aria-checked="${showCount}" aria-label="${t("日程显示年龄 / 周年", "Show age / years in tasks")}"><i></i></span>
+      <span class="ntf-switch${showCount ? " on" : ""}" data-act="show-count" role="switch" aria-checked="${showCount}" aria-label="${t("显示年龄 / 周年", "Show age / years")}"><i></i></span>
     </div>
   </section>
+  <div class="nts-group-title">${t("桌面小组件", "Desktop widget")}</div>
+  <section class="nts-group">
+    <div class="nts-row">
+      <div class="nts-row-main">
+        <span class="nts-row-label">${t("启用桌面小组件", "Home screen widget")}</span>
+        <span class="nts-row-desc">${t("开启后发布「纪念日」卡片，桌面小组件里才选得到它；关闭后从小组件里撤下", "On: publish the Anniversaries card so the widget can pick it. Off: withdraw it.")}</span>
+      </div>
+      <span class="ntf-switch${widgetEnabled ? " on" : ""}" data-act="widget-enabled" role="switch" aria-checked="${widgetEnabled}" aria-label="${t("启用桌面小组件", "Home screen widget")}"><i></i></span>
+    </div>
+    <div class="nts-row">
+      <div class="nts-row-main">
+        <span class="nts-row-label">${t("显示条数", "Days shown")}</span>
+        <span class="nts-row-desc">${t("桌面小组件显示最近 1–3 条记录", "The widget shows the nearest 1–3 days")}</span>
+      </div>
+      <div class="nts-seg" role="radiogroup" aria-label="${t("显示条数", "Days shown")}">
+        ${WIDGET_COUNTS.map(
+          (n) =>
+            `<button type="button" class="nts-seg-item${widgetCount === n ? " on" : ""}" role="radio" aria-checked="${widgetCount === n}" data-act="widget-count" data-val="${n}">${t(`${n} 条`, `${n}`)}</button>`,
+        ).join("")}
+      </div>
+    </div>
+    <div class="nts-row">
+      <div class="nts-row-main">
+        <span class="nts-row-label">${t("优先显示置顶", "Pinned first")}</span>
+        <span class="nts-row-desc">${t(`开启后置顶的排在小组件最前，置顶超过 ${widgetCount} 条时只显示置顶的；关闭后全部按离今天的远近排序`, `On: pinned days come first, and crowd out the rest when there are more than ${widgetCount}. Off: nearest days first.`)}</span>
+      </div>
+      <span class="ntf-switch${widgetPinned ? " on" : ""}" data-act="widget-pinned" role="switch" aria-checked="${widgetPinned}" aria-label="${t("优先显示置顶", "Pinned first")}"><i></i></span>
+    </div>
+  </section>
+  <p class="nts-note">${t("在桌面添加 NextTodo 的「插件卡片」小组件并拉到 2×4（或 2×2），再选择「纪念日」卡片即可。", "Add NextTodo's \"Plugin card\" widget to the home screen, resize it to 2×4 (or 2×2), then pick the Anniversaries card.")}</p>
   <div class="nts-info">${t("当前：", "Now: ")}<b>${startDaysLabel(days)}</b></div>
 </div>`;
+  renderWidgetGuide();
+}
+
+/**
+ * 开启桌面小组件时自动弹出的步骤弹层（设置里没有单独入口，可关闭再开启复看）：
+ * 插件没有把小组件直接放上桌面的能力（Android 只允许从桌面长按添加），
+ * 所以给出桌面路径、卡片名和尺寸，避免在手机里找不到「纪念日」小组件。
+ */
+function renderWidgetGuide(): void {
+  app.querySelector(".nts-guide-layer")?.remove();
+  if (!widgetGuideOpen) return;
+  const steps = zh()
+    ? [
+        "桌面双指捏合（或长按空白处）进入编辑，点底部「小组件」或「卡片」。",
+        "搜索「NextTodo」，或滑到最底部「插件」分组找到 NextTodo。",
+        "把「插件卡片」放到桌面，再选择「纪念日」卡片。",
+        "拖动边框调大小：2×4 显示名称、岁数 / 周年、日期和天数；2×2 只显示名称和天数。",
+      ]
+    : [
+        "Pinch the home screen (or press and hold an empty spot), then tap Widgets or Cards at the bottom.",
+        "Search NextTodo, or scroll to the Plugins group at the very bottom and look for NextTodo.",
+        "Drop Plugin card on the home screen, then pick the Anniversaries card.",
+        "Drag its frame to resize: 2×4 shows name, age / years, date and days; 2×2 shows only name and days left.",
+      ];
+  const layer = document.createElement("div");
+  layer.className = "nts-guide-layer";
+  layer.innerHTML = `<div class="nts-guide-mask" data-act="widget-guide-close" aria-hidden="true"></div>
+  <div class="nts-guide-card" role="dialog" aria-modal="true" aria-label="${t("添加桌面小组件", "Add the home screen widget")}">
+    <div class="nts-guide-head">${icon("widget", 20)}<span>${t("添加桌面小组件", "Add the home screen widget")}</span></div>
+    <ol class="nts-guide-steps">${steps.map((line, i) => `<li><b>${i + 1}</b><span>${esc(line)}</span></li>`).join("")}</ol>
+    <button type="button" class="nts-guide-ok" data-act="widget-guide-close">${t("知道了", "Got it")}</button>
+  </div>`;
+  app.appendChild(layer);
 }
 
 /**
@@ -552,6 +624,28 @@ async function applySettings(): Promise<void> {
   } catch (error) {
     console.error("[anniversaries] save records after settings failed:", error);
   }
+  await publishCard();
+}
+
+/** 只改小组件设置：保存并重发卡片，不用重算所有日程。 */
+async function applyWidgetSettings(): Promise<void> {
+  settings = { ...settingsDraft };
+  try {
+    await saveSettings(settings);
+  } catch (error) {
+    console.error("[anniversaries] save widget settings failed:", error);
+  }
+  await publishCard();
+}
+
+/** 保存记录后重发小组件卡片（卡片内容来自存储，必须在写入完成后再读）。 */
+async function saveRecordsAndPublish(items: Rec[]): Promise<void> {
+  try {
+    await saveRecords(items);
+  } catch (error) {
+    console.error("[anniversaries] save records failed:", error);
+  }
+  await publishCard();
 }
 
 /* ---------- detail ---------- */
@@ -1233,7 +1327,7 @@ async function commit(rec: Rec): Promise<void> {
   if (index >= 0) records[index] = saved;
   else records.push(saved);
 
-  await saveRecords(records);
+  await saveRecordsAndPublish(records);
 }
 
 /**
@@ -1405,7 +1499,7 @@ async function handleRemove(): Promise<void> {
 
   await removeTask(rec);
   records = records.filter((r) => r.id !== rec.id);
-  await saveRecords(records);
+  await saveRecordsAndPublish(records);
 
   currentId = null;
   expandedId = null;
@@ -1437,6 +1531,12 @@ window.addEventListener("keydown", (event) => {
   if (confirmOpen) {
     event.preventDefault();
     closeConfirm(false);
+    return;
+  }
+  if (view === "settings" && widgetGuideOpen) {
+    event.preventDefault();
+    widgetGuideOpen = false;
+    renderSettings();
     return;
   }
   if (view !== "form") return;
@@ -1488,18 +1588,28 @@ app.addEventListener("click", (event) => {
   // 设置：齿轮进入；返回时保存并把新天数应用到所有日程；步进器只改草稿做局部更新。
   if (act === "settings-open") {
     settingsDraft = { ...settings };
+    widgetGuideOpen = false;
     filterOpen = false;
     view = "settings";
     render();
     return;
   }
   if (act === "settings-back") {
-    const changed = settingsDraft.startDays !== settings.startDays || settingsDraft.showCount !== settings.showCount;
+    const taskChanged = settingsDraft.startDays !== settings.startDays || settingsDraft.showCount !== settings.showCount;
+    const widgetChanged =
+      settingsDraft.widgetPinned !== settings.widgetPinned ||
+      settingsDraft.widgetEnabled !== settings.widgetEnabled ||
+      settingsDraft.widgetCount !== settings.widgetCount;
+    widgetGuideOpen = false;
     view = "list";
     render();
-    if (changed) {
+    if (taskChanged) {
       void applySettings().then(() => {
         void nt.ui.toast(t("已更新所有日程", "Updated all tasks"));
+      });
+    } else if (widgetChanged) {
+      void applyWidgetSettings().then(() => {
+        void nt.ui.toast(t("已更新小组件", "Updated widget"));
       });
     }
     return;
@@ -1524,6 +1634,49 @@ app.addEventListener("click", (event) => {
     if (nt.context.place === "settings") {
       void applySettings().then(() => {
         void nt.ui.toast(t("已更新所有日程标题", "Updated all task titles"));
+      });
+    }
+    return;
+  }
+  if (act === "widget-enabled") {
+    const on = !settingsDraft.widgetEnabled;
+    settingsDraft.widgetEnabled = on;
+    // 打开时顺手弹出添加步骤：开启后卡片才会发布，桌面小组件的候选里才选得到「纪念日」。
+    widgetGuideOpen = on;
+    renderSettings();
+    // 宿主设置对话框里没有「返回」来保存，改动即时落盘并发布 / 撤下卡片。
+    if (nt.context.place === "settings") {
+      void applyWidgetSettings().then(() => {
+        void nt.ui.toast(on ? t("已开启桌面小组件", "Widget turned on") : t("已关闭桌面小组件", "Widget turned off"));
+      });
+    }
+    return;
+  }
+  if (act === "widget-guide-close") {
+    widgetGuideOpen = false;
+    renderSettings();
+    return;
+  }
+  if (act === "widget-pinned") {
+    settingsDraft.widgetPinned = !settingsDraft.widgetPinned;
+    renderSettings();
+    if (nt.context.place === "settings") {
+      void applyWidgetSettings().then(() => {
+        void nt.ui.toast(t("已更新小组件", "Updated widget"));
+      });
+    }
+    return;
+  }
+  if (act === "widget-count") {
+    const count = Number(val);
+    if (count !== 1 && count !== 2 && count !== 3) return;
+    if (count === settingsDraft.widgetCount) return;
+    settingsDraft.widgetCount = count;
+    renderSettings();
+    // 宿主设置对话框里没有「返回」来保存，改动即时落盘并重发卡片。
+    if (nt.context.place === "settings") {
+      void applyWidgetSettings().then(() => {
+        void nt.ui.toast(t("已更新小组件", "Updated widget"));
       });
     }
     return;
@@ -1602,7 +1755,7 @@ app.addEventListener("click", (event) => {
       // 方向写回记录并落盘：编辑日期后保存、重进插件都保持「还有 / 已经」的选择。
       if (rec.countUp) delete rec.countUp;
       else rec.countUp = true;
-      void saveRecords(records);
+      void saveRecordsAndPublish(records);
       // 列表行与展开小框就地同步（含置顶状态），不重建整个小框。
       syncItemState(rec);
       animateFlipNumber(rec.id);
@@ -1617,7 +1770,7 @@ app.addEventListener("click", (event) => {
     const rec = records.find((r) => r.id === (el.dataset.id ?? ""));
     if (!rec || pinAnimating) return;
     rec.pinned = !rec.pinned;
-    void saveRecords(records);
+    void saveRecordsAndPublish(records);
     if (!fdReduced()) {
       // 置顶与取消置顶用同一组三段动画：收起 → 移动到新位置 → 再展开。
       void animatePinReorder(rec);
@@ -2163,11 +2316,14 @@ async function main(): Promise<void> {
     if (lang === lastLang) return;
     lastLang = lang;
     settingsDraft = { ...settings };
+    void publishCard();
     render();
   });
   records = await loadRecords();
   settings = await loadSettings();
   settingsDraft = { ...settings };
+  // 打开页面时也把小组件卡片按今天重算一次（后台没跑在旧版本的宿主里时也能更新）。
+  void publishCard();
   // 宿主在标题旁的设置按钮里加载 settings.html：只显示设置内容，不加载列表。
   if (nt.context.place === "settings") {
     view = "settings";

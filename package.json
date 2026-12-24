@@ -6,11 +6,11 @@
     "dev": "nexttodo-plugin dev",
     "build": "tsc && nexttodo-plugin build",
     "check": "nexttodo-plugin check",
-    "test": "node --import ./test-register.mjs test.mjs && node --import ./test-register.mjs test-folder.mjs && node --import ./test-register.mjs test-settings.mjs",
+    "test": "node --import ./test-register.mjs test.mjs && node --import ./test-register.mjs test-folder.mjs && node --import ./test-register.mjs test-settings.mjs && node --import ./test-register.mjs test-widget.mjs",
     "preview": "node preview.mjs"
   },
   "devDependencies": {
-    "@nexttodo/plugin": "^1.6.0",
+    "@nexttodo/plugin": "^1.7.0",
     "typescript": "^6.0.3",
     "vite": "^8.3.5"
   },

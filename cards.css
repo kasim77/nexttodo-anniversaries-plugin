@@ -1,0 +1,422 @@
+/* 纪念日桌面小组件卡片（「插件卡片」小组件 / 电脑小窗）。只用 NextTodo 的 --nt-* 变量，自动跟随深浅色与主题。 */
+
+.w {
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--nt-text);
+  font-family: var(--nt-font, system-ui, -apple-system, "Segoe UI", sans-serif);
+  line-height: 1.3;
+}
+
+.w-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--nt-text-variant);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.w-bar {
+  flex: none;
+  width: 6px;
+  height: 2px;
+  margin-right: 3px;
+  border-radius: 2px;
+  background: var(--nt-primary);
+}
+
+.w-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+}
+
+/* 每条一行：名称 + 紧跟的小字日期（+ 置顶标签）…… 还有 N 天（同一行不换行）。 */
+.w-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 0;
+}
+
+.w-row + .w-row {
+  border-top: 1px solid var(--nt-outline-variant);
+}
+
+.w-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.w-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--nt-text);
+}
+
+.w-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--tone, var(--nt-primary));
+}
+
+.w-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.w-date {
+  flex: none;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--nt-text-variant);
+  white-space: nowrap;
+}
+
+/* 年龄 / 周年（「34 岁生日」「10 周年」）：只在 2×4 宽卡片显示，紧跟在名称后、日期前。 */
+.w-age {
+  flex: none;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--nt-text-variant);
+  white-space: nowrap;
+}
+
+.w-pin {
+  flex: none;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--nt-primary-container);
+  color: var(--nt-on-primary-container);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+/* 右侧天数：整组一行（还有 4 天），不把「还有」折到数字上面。 */
+.w-cd {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.w-lead,
+.w-unit {
+  font-size: 10px;
+  line-height: 1;
+  color: var(--nt-text-variant);
+}
+
+.w-num {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--nt-text);
+}
+
+.w-row:first-child .w-num {
+  color: var(--nt-primary);
+}
+
+.w-num.w-today {
+  font-size: 13px;
+  letter-spacing: 0;
+  line-height: 1.25;
+  color: var(--nt-primary);
+}
+
+/* 四类各自的点缀色（与页面里 tone 一致：纪念日主色 / 生日橙 / 倒计时绿 / 节日蓝）。 */
+.t-countdown {
+  --tone: var(--nt-success);
+}
+.t-anniversary {
+  --tone: var(--nt-primary);
+}
+.t-birthday {
+  --tone: var(--nt-warn);
+}
+.t-festival {
+  --tone: var(--nt-chart-1);
+}
+
+/* 没有记录时的空状态 */
+.w-empty .w-empty-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.w-empty-t {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--nt-text);
+}
+
+.w-empty-s {
+  font-size: 11px;
+  color: var(--nt-text-variant);
+}
+
+/* 宽卡片（2×4，约 310×150）：字号与间距放大一档，两条记录排得舒展。 */
+@container (min-width: 250px) {
+  .w {
+    gap: 3px;
+  }
+  .w-head {
+    font-size: 11px;
+  }
+  .w-bar {
+    width: 8px;
+    height: 3px;
+    margin-right: 4px;
+  }
+  .w-row {
+    gap: 12px;
+    padding: 6px 0;
+  }
+  .w-main {
+    gap: 6px;
+  }
+  .w-name {
+    gap: 5px;
+    font-size: 15px;
+  }
+  .w-dot {
+    width: 6px;
+    height: 6px;
+  }
+  .w-date {
+    font-size: 11.5px;
+  }
+  .w-age {
+    font-size: 11.5px;
+  }
+  .w-pin {
+    padding: 0 4px;
+    font-size: 10px;
+  }
+  .w-cd {
+    gap: 3px;
+  }
+  .w-lead,
+  .w-unit {
+    font-size: 11px;
+  }
+  .w-num {
+    font-size: 21px;
+  }
+  .w-num.w-today {
+    font-size: 15px;
+  }
+}
+
+/* 窄卡片（2×2、内容宽 ≤160）：每条只留「名称 + 还有 N 天」——
+   日期、年龄 / 周年和「置顶」标签都收起，宽度全给名称与天数；置顶排序仍然生效：
+   - 日期（MM/DD / 农历月日）与年龄 / 周年不显示；
+   - 未来写完整的「还有 N 天」，不省略「还有」；
+   - 字号、色点、内边距各收一档。 */
+@container (max-width: 160px) {
+  .w {
+    gap: 1px;
+  }
+  .w-head {
+    font-size: 10px;
+  }
+  .w-row {
+    gap: 6px;
+    padding: 4px 0;
+  }
+  .w-main {
+    gap: 3px;
+  }
+  .w-name {
+    gap: 4px;
+    font-size: 12.5px;
+  }
+  .w-dot {
+    width: 5px;
+    height: 5px;
+  }
+  .w-age,
+  .w-date,
+  .w-pin {
+    display: none;
+  }
+  .w-cd {
+    gap: 2px;
+  }
+  .w-lead,
+  .w-unit {
+    font-size: 10px;
+  }
+  .w-num {
+    font-size: 16px;
+  }
+  .w-num.w-today {
+    font-size: 13px;
+  }
+}
+
+/* 很窄（约一格宽）：名称在上、天数在下，隐藏次要信息。 */
+@container (max-width: 96px) {
+  .w-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    padding: 2px 0;
+  }
+  .w-main {
+    flex: none;
+    max-width: 100%;
+  }
+  .w-name {
+    font-size: 11px;
+  }
+  .w-dot,
+  .w-date,
+  .w-pin {
+    display: none;
+  }
+  .w-num {
+    font-size: 14px;
+  }
+}
+
+/* 矮卡片（约一格高或被压扁）：只留最前的一条，不硬塞多行。 */
+@media (max-height: 130px) {
+  .w-row {
+    padding: 3px 0;
+  }
+}
+
+@media (max-height: 108px) {
+  .w-head {
+    font-size: 9px;
+  }
+  .w-name {
+    font-size: 11.5px;
+  }
+  .w-num {
+    font-size: 14px;
+  }
+  .w-num.w-today {
+    font-size: 11.5px;
+  }
+}
+
+@media (max-height: 86px) {
+  .w-head {
+    display: none;
+  }
+  .w-row + .w-row {
+    display: none;
+  }
+  .w-row {
+    border-top: none;
+    padding: 0;
+  }
+  .w-list {
+    justify-content: center;
+  }
+}
+
+/* 2×2（内容宽 ≤160px）按显示条数分配行距并放大：1 条上下两行居中大数字、2 条舒展、3 条均匀铺满。
+   只按宽度查询、不依赖容器高度——宿主的卡片容器可能只提供宽度查询，带 min-height 的整块会失效。 */
+@container (max-width: 160px) {
+  .w-list {
+    justify-content: space-evenly;
+  }
+  .w-row {
+    padding: 6px 0;
+  }
+  /* 1 条：名称在上、天数在下（数字 34px 居中），名称完整不被数字挤截，色点隐藏。 */
+  .w-row:only-child {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 4px 0;
+  }
+  .w-row:only-child .w-main {
+    flex: none;
+    max-width: 100%;
+    justify-content: center;
+  }
+  .w-row:only-child .w-dot {
+    display: none;
+  }
+  .w-row:only-child .w-name {
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .w-row:only-child .w-cd {
+    justify-content: center;
+    gap: 3px;
+  }
+  .w-row:only-child .w-lead,
+  .w-row:only-child .w-unit {
+    font-size: 12px;
+  }
+  .w-row:only-child .w-num {
+    font-size: 34px;
+  }
+  .w-row:only-child .w-num.w-today {
+    font-size: 22px;
+  }
+  /* 2 条：行距舒展，数字 22px、名称 13.5px（两条一起匹配，含首条与后续兄弟行）。 */
+  .w-row:first-child:nth-last-child(2),
+  .w-row:first-child:nth-last-child(2) ~ .w-row {
+    padding: 9px 0;
+  }
+  .w-row:first-child:nth-last-child(2) .w-name,
+  .w-row:first-child:nth-last-child(2) ~ .w-row .w-name {
+    font-size: 13.5px;
+  }
+  .w-row:first-child:nth-last-child(2) .w-lead,
+  .w-row:first-child:nth-last-child(2) .w-unit,
+  .w-row:first-child:nth-last-child(2) ~ .w-row .w-lead,
+  .w-row:first-child:nth-last-child(2) ~ .w-row .w-unit {
+    font-size: 10.5px;
+  }
+  .w-row:first-child:nth-last-child(2) .w-num,
+  .w-row:first-child:nth-last-child(2) ~ .w-row .w-num {
+    font-size: 22px;
+  }
+  .w-row:first-child:nth-last-child(2) .w-num.w-today,
+  .w-row:first-child:nth-last-child(2) ~ .w-row .w-num.w-today {
+    font-size: 16px;
+  }
+}

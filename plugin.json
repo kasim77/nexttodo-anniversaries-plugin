@@ -5,8 +5,8 @@
     "en": "Birthdays, anniversaries, countdowns and festivals on your calendar, solar or lunar."
   },
   "author": { "name": "zzf_allen" },
-  "version": "2.23.0",
-  "api": "1.1",
+  "version": "2.26.7",
+  "api": "1.7",
   "categories": ["reminder", "view"],
   "icon": "icon.svg",
   "screenshots": ["assets/preview.png"],
@@ -19,5 +19,7 @@
       "file": "index.html"
     }
   ],
-  "settings": "settings.html"
+  "settings": "settings.html",
+  "background": "background.html",
+  "cards": { "css": "cards.css" }
 }
