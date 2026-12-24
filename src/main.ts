@@ -4,7 +4,6 @@ import type { Rec, Settings } from "./model";
 import {
   loadRecords,
   loadSettings,
-  migrateRootTasks,
   nextDate,
   removeTask,
   saveRecords,
@@ -2178,8 +2177,6 @@ async function main(): Promise<void> {
   }
   render();
   setupListMotion();
-  // 老用户的日程原本建在根目录，启动后归拢到「纪念日」文件夹（幂等，已就位的不动）。
-  void migrateRootTasks(records);
 }
 
 void main();

@@ -16,7 +16,7 @@ const state = {
 };
 function install() {
   globalThis.nt = {
-    context: { language: "zh" },
+    context: { language: "zh", plugin: "p1" },
     async data() {
       return { folders: state.folders.slice(), tasks: state.tasks.slice() };
     },
@@ -27,7 +27,7 @@ function install() {
     async apply(ops) {
       state.applied.push(...ops);
       for (const op of ops) {
-        if (op.op === "folder.create") state.folders.push({ id: op.id, name: op.name });
+        if (op.op === "folder.create") state.folders.push({ id: op.id, name: op.name, plugin: { id: "p1", access: op.access } });
         if (op.op === "task.create") {
           const t = { id: op.id, folder_id: op.folder_id ?? null };
           if ("start" in op) t.start = op.start;
@@ -49,7 +49,9 @@ function install() {
 }
 let importSeq = 0;
 async function fresh() {
-  state.folders = []; state.tasks = []; state.storage = {};
+  // 插件自有文件夹（access: "edit"）：任务都放在里面，不需要 read/write。
+  state.folders = [{ id: "own-1", name: "纪念日", plugin: { id: "p1", access: "edit" } }];
+  state.tasks = []; state.storage = { anniversariesFolderId: "own-1" };
   state.applied = []; state.seq = 0;
   install();
   importSeq += 1;
@@ -95,7 +97,7 @@ console.log("— syncTask 写入 start —");
 {
   const m = await fresh();
   const r = rec({ taskId: "t-existing" });
-  state.tasks.push({ id: "t-existing" });
+  state.tasks.push({ id: "t-existing", folder_id: "own-1" });
   await m.syncTask(r, at(2026, 2, 1), 0);
   const upd = state.applied.find((o) => o.op === "task.update");
   ok("N=0 更新时 start:null 清除", upd && "start" in upd && upd.start === null, JSON.stringify(upd));
@@ -103,7 +105,7 @@ console.log("— syncTask 写入 start —");
 {
   const m = await fresh();
   const r = rec({ taskId: "t-existing" });
-  state.tasks.push({ id: "t-existing" });
+  state.tasks.push({ id: "t-existing", folder_id: "own-1" });
   await m.syncTask(r, at(2026, 2, 1), 7);
   const upd = state.applied.find((o) => o.op === "task.update");
   ok("N=7 更新时 start 写入", upd?.start === "2026-02-22", JSON.stringify(upd));

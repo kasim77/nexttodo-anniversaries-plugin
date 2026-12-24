@@ -10,7 +10,7 @@
     "preview": "node preview.mjs"
   },
   "devDependencies": {
-    "@nexttodo/plugin": "^1.0.0",
+    "@nexttodo/plugin": "^1.6.0",
     "typescript": "^6.0.3",
     "vite": "^8.3.5"
   },
